@@ -14,6 +14,9 @@ with open(dest,'wb') as f:
     plistlib.dump(dict(Label='local.heart.studio.web',ProgramArguments=[node,entry],RunAtLoad=True,KeepAlive=True),f)
 PY
 domain="gui/$(id -u)"
-if launchctl print "$domain/local.heart.studio.web" >/dev/null 2>&1; then launchctl bootout "$domain/local.heart.studio.web"; fi
-launchctl bootstrap "$domain" "$agent"
+if launchctl print "$domain/local.heart.studio.web" >/dev/null 2>&1; then
+    launchctl kickstart -k "$domain/local.heart.studio.web"
+else
+    launchctl bootstrap "$domain" "$agent"
+fi
 echo "Studio is available at http://127.0.0.1:8937/"

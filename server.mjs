@@ -116,7 +116,7 @@ http.createServer(async(req,res)=>{
         if(!bin)throw Error('Install yt-dlp on the Mac to import YouTube links.');
         const dest=path.join(s.dir,randomUUID()+'.mkv');
         try{
-          const job=run(bin,['--ignore-config','--no-playlist','--no-progress','--no-cache-dir','--max-filesize','1G','--match-filter','!is_live & duration <= 3600','-f','bv*+ba/b','--remux-video','mkv','--merge-output-format','mkv','--ffmpeg-location','/opt/homebrew/bin','-o',dest.slice(0,-3)+'%(ext)s','https://www.youtube.com/watch?v='+id],{timeout:900000,maxBuffer:1024*1024});
+          const job=run(bin,['--ignore-config','--js-runtimes','node:'+process.execPath,'--no-playlist','--no-progress','--no-cache-dir','--max-filesize','1G','--match-filter','!is_live & duration <= 3600','-f','bv*+ba/b','--remux-video','mkv','--merge-output-format','mkv','--ffmpeg-location',fs.existsSync('/opt/homebrew/bin/ffmpeg')?'/opt/homebrew/bin':'/usr/local/bin','-o',dest.slice(0,-3)+'%(ext)s','https://www.youtube.com/watch?v='+id],{timeout:900000,maxBuffer:1024*1024});
           s.process=job.child;
           await job;
           if(!fs.existsSync(dest))throw Error('The video is unavailable or exceeds the import limit.');

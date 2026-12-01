@@ -24,4 +24,4 @@ For watermark removal, draw the source area, enter the time range and choose **A
 
 The YouTube panel can format a Short, save a thumbnail, prepare publishing metadata and download post.md. On-device title and metadata generation require Apple Intelligence. Optional HEART AI review sends only the topic, hook, banner and duration through your Mac’s HEART helper and its private writer. It does not upload to YouTube.
 
-For direct YouTube imports, install yt-dlp with Homebrew or in `.build/tools` as a Python virtual environment. Paste a public video or Shorts URL under **Import a YouTube link**. YouTube controls availability and may require sign-in for some videos.
+For direct YouTube imports, install yt-dlp with Homebrew or in `.build/tools` as a Python virtual environment using `pip install 'yt-dlp[default]'` inside that environment. Paste a public video or Shorts URL under **Import a YouTube link**. YouTube controls availability and may require sign-in for some videos.
