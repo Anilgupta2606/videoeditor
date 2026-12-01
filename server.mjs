@@ -1,3 +1,4 @@
+import {analyze,report,evidence,speechWindows} from './bridge/footage.mjs';
 import {prepareAudio,chart} from './bridge/audio.mjs';
 import {importLink} from './import-link.mjs';
 import http from 'node:http';
@@ -21,7 +22,7 @@ const types={html:'text/html',css:'text/css',js:'text/javascript'};
 const base=fs.mkdtempSync(path.join(os.tmpdir(),'heart-web-studio-'));
 const sessions=new Map();
 let rendering=false;
-const defaults={source:'',host:'',music:'',hook:'',banner:'',watermark:'',hookSeconds:3,trimIn:0,trimOut:0,musicVolume:.35,mute:false,replaceMusic:false,sharpen:false,grade:'Original',framing:'Original',resolution:'Source',removalStart:0,removalEnd:0,removalEnabled:false,watermarkOpacity:.32};
+const defaults={smartCrop:false,duckMusic:false,hostSide:'left',bannerLow:false,source:'',host:'',music:'',hook:'',banner:'',watermark:'',hookSeconds:3,trimIn:0,trimOut:0,musicVolume:.35,mute:false,replaceMusic:false,sharpen:false,grade:'Original',framing:'Original',resolution:'Source',removalStart:0,removalEnd:0,removalEnabled:false,watermarkOpacity:.32};
 const roles={source:['mp4','mov','m4v','mkv','webm'],host:['png','jpg','jpeg','webp','mp4','mov'],music:['wav','mp3','m4a','aac','flac','ogg']};
 const mime='application/json';
 const invocation=(s,...args)=>{const pending=run(worker,args,{encoding:'buffer',maxBuffer:16*1024*1024,env:{...process.env,STUDIO_WEB:'1'}});
@@ -47,6 +48,29 @@ function settings(s,opts){
   result.aiFill=opts.aiFill===true;
   if(!result.source) throw Error('Choose a source video.');
   return result;
+}
+async function inspectMedia(s,which){
+  if(which==='export' && !s.lastExport)throw Error('Export an MP4 first to review the finished footage.');
+  const file=which==='export'?s.lastExport.file:s.files.source;
+  if(!file)throw Error('Import a video first.');
+  s.analyses ||= {};
+  if(s.analyses[which]?.file===file)return s.analyses[which].data;
+  const media=which==='export'?s.lastExport.media:s.media;
+  const data=await analyze(root,s,file,media,invocation);
+  s.analyses[which]={file,data};
+  return data;
+}
+async function channelReference(profile,signal){
+  if(!['anime','mystery'].includes(profile))return null;
+  try{
+    const r=await fetch('http://127.0.0.1:8899/studio/channel-reference',{method:'POST',headers:{'content-type':'application/json','x-studio-request':'1'},body:JSON.stringify({profile}),signal:AbortSignal.any([signal,AbortSignal.timeout(6000)])});
+    if(r.ok)return await r.json();
+  }catch(e){if(signal.aborted)throw e;}
+  return {videos:[],note:'Channel comparison unavailable.'};
+}
+function resetAnalysis(s){
+  if(s.lastExport)fs.rmSync(s.lastExport.file,{force:true});
+  s.lastExport=null;s.analyses={};
 }
 function dispose(s){sessions.delete(s.id);fs.rmSync(s.dir,{recursive:true,force:true});}
 setInterval(()=>{for(const s of sessions.values()) if(!s.busy && Date.now()-s.used>3600000) dispose(s);},60000).unref();
@@ -107,7 +131,7 @@ http.createServer(async(req,res)=>{
           }
           if(s.cancelled)throw Error('Import cancelled.');
           if(s.files[role]) fs.rmSync(s.files[role],{force:true});
-          if(role==='source')s.media=info;
+          if(role==='source'){resetAnalysis(s);s.media=info;}
           s.files[role]=dest;s.state='idle';return reply(200,info);
         }catch(e){fs.rmSync(dest,{force:true});throw e;}
       }
@@ -125,7 +149,7 @@ http.createServer(async(req,res)=>{
           const cfg=path.join(s.dir,'probe.json');fs.writeFileSync(cfg,JSON.stringify({...defaults,source:dest}));
           const info=JSON.parse((await invocation(s,'info',cfg)).stdout);
           if(info.duration>3600)throw Error('The video exceeds the one-hour import limit.');
-          if(s.files.source)fs.rmSync(s.files.source,{force:true});s.files.source=dest;s.media=info;s.state='idle';
+          if(s.files.source)fs.rmSync(s.files.source,{force:true});resetAnalysis(s);s.files.source=dest;s.media=info;s.state='idle';
           return reply(200,{...info,name:link.name});
         }catch(e){
           fs.rmSync(dest,{force:true});
@@ -149,12 +173,40 @@ http.createServer(async(req,res)=>{
         }catch(e){if(s.cancelled)throw e;}
         return reply(200,{song,why,date});
       }
+      if(route==='/inspect'){
+        const which=opts.which==='export'?'export':'source';
+        const data=await inspectMedia(s,which),isExport=which==='export';
+        const edit=isExport?s.lastExport.edit:{...settings(s,opts),captions:opts.captions,captionPosition:opts.captionPosition};
+        const items=report(data,edit,isExport?edit.trimIn:0,isExport);
+        try{
+          const observed=evidence(data);
+          if(observed.visuals.length || observed.speech.length){
+            const ai=JSON.parse((await invocation(s,'opening',JSON.stringify({observed,hook:edit.hook,banner:edit.banner}))).stdout);
+            const times=[...observed.visuals,...observed.speech].map(o=>o.at);
+            for(const [field,title] of [['opening','Suggested hook'],['payoff','Possible payoff']]){
+              if(!ai[field]?.trim() || !times.includes(Number(ai[field])))continue;
+              const at=Number(ai[field]);
+              if(at+0.35>data.media.duration || (field==='opening' && !ai.hook?.trim()) || (field==='payoff' && at<=Number(ai.opening)))continue;
+              items.push({at,title,reason:field==='opening'?ai.reason:'Check whether this moment delivers the hook.',changes:field==='opening'?{trimIn:at+(isExport?edit.trimIn:0),hook:ai.hook}:undefined});
+            }
+          }
+        }catch(e){if(s.cancelled)throw e;}
+        return reply(200,{which,items:items.sort((a,b)=>a.at-b.at),frames:data.frames.length,notes:data.notes,offset:isExport?edit.trimIn:0});
+      }
+      if(route==='/post'){
+        const which=s.lastExport?'export':'source',data=await inspectMedia(s,which);
+        const channel=await channelReference(opts.profile,s.abort.signal);
+        const context={topic:String(opts.topic||'').slice(0,250),observations:evidence(data),channelExamples:channel?.videos || []};
+        const draft=JSON.parse((await invocation(s,'post',JSON.stringify(context))).stdout);
+        return reply(200,{...draft,which,channel});
+      }
       if(route==='/review'){
-        const response=await fetch('http://127.0.0.1:8899/studio/review',{method:'POST',signal:AbortSignal.any([s.abort.signal,AbortSignal.timeout(80000)]),headers:{'content-type':'application/json','x-studio-request':'1'},body:JSON.stringify({topic:String(opts.topic || '').slice(0,500),hook:String(opts.hook || '').slice(0,500),banner:String(opts.banner || '').slice(0,500),seconds:Number(opts.seconds)||0})});
+        const data=await inspectMedia(s,'export');
+        const response=await fetch('http://127.0.0.1:8899/studio/review',{method:'POST',signal:AbortSignal.any([s.abort.signal,AbortSignal.timeout(80000)]),headers:{'content-type':'application/json','x-studio-request':'1'},body:JSON.stringify({topic:String(opts.topic || '').slice(0,500),hook:String(s.lastExport.edit.hook || '').slice(0,500),banner:String(s.lastExport.edit.banner || '').slice(0,500),seconds:data.media.duration,observations:evidence(data),findings:report(data,s.lastExport.edit,s.lastExport.edit.trimIn,true).slice(0,20).map(({at,title,reason})=>({at,title,reason}))})});
         if(!response.ok)throw Error('HEART review is unavailable. Use the local post draft below.');
         return reply(200,await response.json());
       }
-      if(route==='/suggest' || route==='/post') return reply(200,JSON.parse((await invocation(s,route.slice(1),String(opts.topic || '').slice(0,500))).stdout));
+      if(route==='/suggest') return reply(200,JSON.parse((await invocation(s,route.slice(1),String(opts.topic || '').slice(0,500))).stdout));
       if(!['/frame','/preview','/export'].includes(route)) return reply(404,{error:'Unknown operation.'});
       const edit=settings(s,opts),cfg=path.join(s.dir,'edit.json');
       fs.writeFileSync(cfg,JSON.stringify(edit));
@@ -165,10 +217,39 @@ http.createServer(async(req,res)=>{
       for(const f of [dest,progress]) fs.rmSync(f,{force:true});
       s.captionSource='';rendering=true;background=true;s.state='running';s.error='';
       (async()=>{
+        const track=edit.smartCrop && !edit.crop && edit.framing==='9:16 fill';
+        const duck=edit.duckMusic && edit.music && !edit.mute && !edit.replaceMusic && !opts.muteVoice;
+        if(track || duck){
+          fs.writeFileSync(progress,'Analyzing the source for framing and speech…');
+          const data=await inspectMedia(s,'source');
+          if(track){
+            edit.focusPoints=data.frames.filter(f=>f.subject).map(f=>({at:f.at,x:f.subject.x+f.subject.w/2,y:f.subject.y+f.subject.h/2}));
+            for(const p of (Array.isArray(opts.focusOverrides)?opts.focusOverrides:[]).slice(0,48)){
+              if(![p?.at,p?.x,p?.y].every(Number.isFinite) || p.at<0 || p.at>s.media.duration || p.x<0 || p.x>1 || p.y<0 || p.y>1)continue;
+              edit.focusPoints=edit.focusPoints.filter(q=>Math.abs(q.at-p.at)>.15);
+              edit.focusPoints.push({at:p.at,x:p.x,y:p.y});
+            }
+            edit.focusPoints.sort((a,b)=>a.at-b.at);
+            if(!edit.focusPoints.length)throw Error('No visual subject found for automatic framing. Choose 9:16 fill or draw a crop.');
+          }
+          if(duck){
+            edit.speechSpans=speechWindows(data.transcript);
+            if(!edit.speechSpans.length)throw Error('No transcribed speech found for ducking. Clear music ducking to render at a fixed level.');
+          }
+        }
         await prepareAudio(root,s,edit,opts,progress);
         fs.writeFileSync(cfg,JSON.stringify(edit));
         fs.writeFileSync(progress,'Rendering edited video…');
         await invocation(s,route.slice(1),cfg,at,dest,progress);
+        if(route==='/export' && !s.cancelled){
+          const probe=path.join(s.dir,'export-probe.json');
+          fs.writeFileSync(probe,JSON.stringify({...defaults,source:dest}));
+          const media=JSON.parse((await invocation(s,'info',probe)).stdout);
+          const saved=path.join(s.dir,randomUUID()+'.mp4');
+          fs.linkSync(dest,saved);
+          if(s.lastExport)fs.rmSync(s.lastExport.file,{force:true});
+          s.lastExport={file:saved,media,edit:{...edit,captions:opts.captions,captionPosition:opts.captionPosition}};
+        }
       })().then(()=>{s.state=s.cancelled?'cancelled':'done';},e=>{s.state=s.cancelled?'cancelled':'error';s.error=e.message;}).finally(()=>{rendering=false;s.busy=false;s.used=Date.now();});
       return reply(202,{});
     }finally{if(!background)s.busy=false;}

@@ -20,12 +20,16 @@ struct Region: Codable, Equatable {
     }
 }
 
+struct FocusPoint: Codable, Equatable { var at:Double, x:Double, y:Double }
+struct SpeechSpan: Codable, Equatable { var at:Double, end:Double }
 struct Edit: Codable, Equatable {
     var source = "", hook = "", banner = "", watermark = "", host = "", music = ""
     var hookSeconds = 3.0, trimIn = 0.0, trimOut = 0.0, musicVolume = 0.35
     var mute = false, replaceMusic = false, sharpen = false
     var grade = "Original", framing = "Original", resolution = "Source"
     var crop: Region?, removal: Region?
+    var focusPoints:[FocusPoint]?, speechSpans:[SpeechSpan]?
+    var hostSide:String?, bannerLow:Bool?
     var captionFile: String?, instrumentalFile: String?
     var aiFill: Bool?, removalEnabled: Bool?
     var watermarkOpacity: Double?
@@ -126,7 +130,18 @@ enum Renderer {
         if short {
             let height=target*16/9, fill=e.framing=="9:16 fill"
             filters.append("scale=\(target):\(height):force_original_aspect_ratio=\(fill ? "increase":"decrease"):force_divisible_by=2:flags=lanczos")
+            if fill, let points=e.focusPoints, !points.isEmpty, e.crop==nil {
+                func center(_ value:(FocusPoint)->Double)->String {
+                    var terms=[String(value(points[0]))]
+                    for (a,b) in zip(points,points.dropFirst()) where b.at>a.at {
+                        terms.append("(\(value(b)-value(a)))*clip((t+\(start)-\(a.at))/\(b.at-a.at),0,1)")
+                    }
+                    return terms.joined(separator:"+")
+                }
+                filters.append("crop=\(target):\(height):x='clip(iw*(\(center{$0.x}))-ow/2,0,iw-ow)':y='clip(ih*(\(center{$0.y}))-oh/2,0,ih-oh)'")
+            } else {
             filters.append(fill ? "crop=\(target):\(height)" : "pad=\(target):\(height):(ow-iw)/2:(oh-ih)/2")
+            }
             w=target;h=height
         } else if e.resolution != "Source" {
             let scale=Double(target)/Double(min(w,h)); w=max(2,Int((Double(w)*scale/2).rounded())*2);h=max(2,Int((Double(h)*scale/2).rounded())*2)
@@ -148,7 +163,7 @@ enum Renderer {
         }
         let hookEnd=e.hook.isEmpty ? 0:e.hookSeconds
         try title(e.hook,"hook.txt",0.065,"h*0.12","lt(t,\(hookEnd-offset))")
-        try title(e.banner,"banner.txt",0.052,"h*0.10","gte(t,\(hookEnd-offset))")
+        try title(e.banner,"banner.txt",0.052,e.bannerLow==true ? "h*0.72":"h*0.10","gte(t,\(hookEnd-offset))")
         try title(e.watermark,"watermark.txt",0.042,"h-th-h*0.06","1",true)
         var graph="[0:v:0]", next=1
         if let (url,x,y,begin,stop)=patch {
@@ -164,7 +179,7 @@ enum Renderer {
             if !still {args += ["-stream_loop","-1","-ss",String(offset)]}
             args += ["-protocol_whitelist","file,pipe","-i",e.host]
             let badge=max(16,Int(Double(min(w,h))*0.21)/2*2)
-            graph+=";[\(next):v]scale=\(badge):\(badge):force_original_aspect_ratio=decrease,format=rgba[host];[base][host]overlay=x=W*0.04:y=H-h-H*0.07:eof_action=repeat[branded]"
+            graph+=";[\(next):v]scale=\(badge):\(badge):force_original_aspect_ratio=decrease,format=rgba[host];[base][host]overlay=x=\(e.hostSide=="right" ? "W-w-W*0.04":"W*0.04"):y=H-h-H*0.07:eof_action=repeat[branded]"
             video="[branded]"; next+=1
         }
         if let captions=e.captionFile {
@@ -184,7 +199,24 @@ enum Renderer {
         var audio:String?
         if !frame && !e.music.isEmpty {
             args += ["-stream_loop","-1","-ss",String(offset),"-protocol_whitelist","file,pipe","-i",e.music]
-            graph+=";[\(next):a:0]volume=\(e.musicVolume)[music]"
+            var envelope=""
+            if original, let speech=e.speechSpans, !speech.isEmpty {
+                // FFmpeg changes the bed gain at speech boundaries on the source clock.
+                var changes=[String]()
+                var initial=e.musicVolume
+                for span in speech where span.end>start && span.at<start+length {
+                    let down=max(0,span.at-start-0.08),up=min(length,span.end-start+0.1)
+                    if down==0 {initial=e.musicVolume*0.24}
+                    else {changes.append("\(down) volume@bed volume \(e.musicVolume*0.24);")}
+                    changes.append("\(up) volume@bed volume \(e.musicVolume);")
+                }
+                if !changes.isEmpty {
+                    try changes.joined(separator:"\n").write(to:work.appendingPathComponent("duck.txt"),atomically:true,encoding:.utf8)
+                    envelope="asendcmd=f=duck.txt,volume@bed=\(initial)"
+                }
+            }
+            if envelope.isEmpty {envelope="volume=\(e.musicVolume)"}
+            graph+=";[\(next):a:0]"+envelope+"[music]"
             if original {graph+=";[\(originalStream)][music]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.97[audio]";audio="[audio]"} else {audio="[music]"}
         } else if original && !frame {audio=originalStream}
         args += ["-filter_complex",graph,"-map",video]

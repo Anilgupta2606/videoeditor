@@ -5,3 +5,4 @@ button:active{filter:brightness(.92)}h1,h2{text-wrap:balance}.button input{margi
 
 details{margin-bottom:12px}summary{color:var(--mint);cursor:pointer}details .pair{margin-top:8px}
 #recentHosts button{display:inline-flex;align-items:center;gap:8px;margin:4px;overflow-wrap:anywhere}
+#findings article{padding:12px 0;border-top:1px solid var(--line)}#findings p{margin:6px 0;color:var(--muted)}#findings button{margin:4px 5px 0 0}

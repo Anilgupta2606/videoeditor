@@ -6,7 +6,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 const exec=promisify(execFile);
 
-async function task(session,bin,args,env=process.env){
+export async function task(session,bin,args,env=process.env){
   if(session.cancelled)throw Error('Cancelled.');
   const job=exec(bin,args,{env,maxBuffer:8*1024*1024});
   session.process=job.child;

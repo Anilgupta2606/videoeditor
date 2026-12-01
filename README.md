@@ -35,3 +35,11 @@ In **Sound**, select a music file to mix or replace the original track. **Remove
 The **Brand** panel keeps the six most recently selected host pictures in this browser. Click a thumbnail to apply it again.
 
 With **Caption original speech** enabled, Studio first uses HEART’s existing word transcription, cue grouping and animated subtitle writer from the local HEART checkout (`~/AI`, or `HEART_AI_DIR`). The HEART helper service can be offline. Choose classic, karaoke, pop, boxed or minimal captions and place them at the top, middle or bottom. If HEART is unavailable or returns no words, Studio uses plain Whisper subtitles. The finished preview and export report which engine actually ran.
+
+### Analyze a Short
+
+Import footage and open **Analyze → Analyze imported footage**. Each timestamp can play a preview. Opening and framing suggestions have **Preview change** and **Apply change** controls. For a vertical crop, choose **Follow subject**. To correct a shot, move the playhead, click **Set subject at playhead**, and click the subject. A drawn crop takes precedence.
+
+In **Sound**, add a music file and enable **Lower added music during speech** to follow the transcribed speech intervals. After exporting, choose **Review last export** for timestamps on the finished MP4, including silence, peaks, lettering and possible overlay collisions. Previews keep the last full export available. Visual checks use sampled frames and speech checks require the local transcription tools.
+
+In **YouTube**, choose footage alone or add examples from the Anime or Mystery channel snapshot to draft an editable post.md. Drafts use the latest export when available, otherwise the source. Channel views are historical context.

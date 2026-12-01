@@ -4,4 +4,4 @@ cd "$(dirname "$0")"
 app=.build/StudioWorker.app/Contents
 mkdir -p "$app/MacOS" "$app/Resources"
 cp native/fill.py "$app/Resources/"
-swiftc -swift-version 5 -O -parse-as-library native/Render.swift bridge/Main.swift -o "$app/MacOS/StudioWorker"
+swiftc -swift-version 5 -O -parse-as-library native/Render.swift bridge/Main.swift bridge/Footage.swift -o "$app/MacOS/StudioWorker"
