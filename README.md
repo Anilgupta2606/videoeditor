@@ -33,3 +33,5 @@ In **Sound**, select a music file to mix or replace the original track. **Remove
 **Suggest a chart song** checks the selected country’s Apple top songs chart and uses on-device AI to choose a match. If AI is unavailable it shows the chart leader. The recommendation links to the song; importing a music file is a separate action. These rankings measure Apple chart popularity.
 
 The **Brand** panel keeps the six most recently selected host pictures in this browser. Click a thumbnail to apply it again.
+
+With **Caption original speech** enabled, Studio first uses HEART’s existing word transcription, cue grouping and animated subtitle writer from the local HEART checkout (`~/AI`, or `HEART_AI_DIR`). The HEART helper service can be offline. Choose classic, karaoke, pop, boxed or minimal captions and place them at the top, middle or bottom. If HEART is unavailable or returns no words, Studio uses plain Whisper subtitles. The finished preview and export report which engine actually ran.

@@ -77,7 +77,7 @@ http.createServer(async(req,res)=>{
     const s=sessions.get(req.headers['x-studio-session']);
     if(!s) return reply(401,{error:'Session expired. Reload and choose your files again.'});
     s.used=Date.now();
-    if(req.method==='GET' && route==='/status') return reply(200,{state:s.state || 'idle',message:s.error || (fs.existsSync(path.join(s.dir,'progress'))?fs.readFileSync(path.join(s.dir,'progress'),'utf8'):'Rendering on your Mac…')});
+    if(req.method==='GET' && route==='/status') return reply(200,{state:s.state || 'idle',captionSource:s.captionSource,message:s.error || (fs.existsSync(path.join(s.dir,'progress'))?fs.readFileSync(path.join(s.dir,'progress'),'utf8'):'Rendering on your Mac…')});
     if(req.method==='GET' && route==='/result' && s.state==='done'){
       const result=path.join(s.dir,'result.mp4');
       res.writeHead(200,{'content-type':'video/mp4','content-length':fs.statSync(result).size});
@@ -107,6 +107,7 @@ http.createServer(async(req,res)=>{
           }
           if(s.cancelled)throw Error('Import cancelled.');
           if(s.files[role]) fs.rmSync(s.files[role],{force:true});
+          if(role==='source')s.media=info;
           s.files[role]=dest;s.state='idle';return reply(200,info);
         }catch(e){fs.rmSync(dest,{force:true});throw e;}
       }
@@ -124,7 +125,7 @@ http.createServer(async(req,res)=>{
           const cfg=path.join(s.dir,'probe.json');fs.writeFileSync(cfg,JSON.stringify({...defaults,source:dest}));
           const info=JSON.parse((await invocation(s,'info',cfg)).stdout);
           if(info.duration>3600)throw Error('The video exceeds the one-hour import limit.');
-          if(s.files.source)fs.rmSync(s.files.source,{force:true});s.files.source=dest;s.state='idle';
+          if(s.files.source)fs.rmSync(s.files.source,{force:true});s.files.source=dest;s.media=info;s.state='idle';
           return reply(200,{...info,name:link.name});
         }catch(e){
           fs.rmSync(dest,{force:true});
@@ -162,7 +163,7 @@ http.createServer(async(req,res)=>{
       if(rendering) return reply(409,{error:'Another Studio render is running.'});
       const dest=path.join(s.dir,'result.mp4'),progress=path.join(s.dir,'progress');
       for(const f of [dest,progress]) fs.rmSync(f,{force:true});
-      rendering=true;background=true;s.state='running';s.error='';
+      s.captionSource='';rendering=true;background=true;s.state='running';s.error='';
       (async()=>{
         await prepareAudio(root,s,edit,opts,progress);
         fs.writeFileSync(cfg,JSON.stringify(edit));

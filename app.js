@@ -21,7 +21,7 @@ async function act(fn){
 }
 function settings(){
   const s={...regions};
-  for(const id of ['hook','banner','watermark','grade','framing','resolution'])s[id]=$(id).value;
+  for(const id of ['hook','banner','watermark','grade','framing','resolution','captionEngine','captionPreset','captionPosition'])s[id]=$(id).value;
   for(const id of ['trimIn','trimOut','hookSeconds','removalStart','removalEnd','musicVolume','position'])s[id]=Number($(id).value);
   for(const id of ['mute','replaceMusic','sharpen','aiFill','captions','muteVoice'])s[id]=$(id).checked;
   s.watermarkOpacity=Number($('watermarkOpacity').value);s.removalEnabled=removalApplied;
@@ -84,16 +84,17 @@ surface.onpointercancel=()=>{anchor=null;};
 $('suggest').onclick=()=>act(async()=>{const topic=$('topic').value.trim() || sourceName.replace(/\.[^.]+$/,'');status('Writing on this Mac…');const s=await(await post('/suggest',{topic})).json();$('hook').value=s.hook;$('banner').value=s.banner;status('Suggested titles are ready to edit.');});
 for(const name of ['preview','export'])$(name).onclick=()=>act(async()=>{
   $('download').hidden=true;status('Rendering on your Mac…');await post('/'+name,settings());
+  let captionNote='';
   for(;;){
     await new Promise(r=>setTimeout(r,750));const job=await(await request('/status')).json();
     if(job.state==='cancelled')throw Error('Render cancelled.');
     if(job.state==='error')throw Error(job.message);
-    if(job.state==='done')break;status(job.message);
+    if(job.state==='done'){captionNote=job.captionSource?' '+job.captionSource+'.':'';break;}status(job.message);
   }
   const blob=await(await request('/result')).blob();if(resultURL)URL.revokeObjectURL(resultURL);resultURL=URL.createObjectURL(blob);
   $('surface').hidden=true;$('player').src=resultURL;$('player').hidden=false;
-  if(name==='preview'){await $('player').play().catch(()=>{});status('Edited preview ready.');}
-  else{const a=$('download');a.href=resultURL;a.download=sourceName.replace(/\.[^.]+$/,'')+'.edited.mp4';a.hidden=false;status('Export ready to save.');}
+  if(name==='preview'){await $('player').play().catch(()=>{});status('Edited preview ready.'+captionNote);}
+  else{const a=$('download');a.href=resultURL;a.download=sourceName.replace(/\.[^.]+$/,'')+'.edited.mp4';a.hidden=false;status('Export ready to save.'+captionNote);}
 });
 $('cancel').onclick=async()=>{try{await post('/cancel',{});status('Cancellation requested.');}catch(e){status(e.message);}};
 for(const id of ['removalStart','removalEnd'])$(id).oninput=()=>{removalApplied=false;status('Press Apply to use the new range.');};

@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import os from 'node:os';
+import {pathToFileURL} from 'node:url';
 import path from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -27,16 +29,60 @@ export async function prepareAudio(root,s,edit,opts,progress){
     return output;
   }
   if(opts.captions===true){
-    edit.captionFile=await produce('speech.srt',async scratch=>{
-      fs.writeFileSync(progress,'Transcribing the original speech on your Mac…');
-      const model=path.join(root,'.build/models/ggml-base.bin');
-      const whisper=['/opt/homebrew/bin/whisper-cli','/usr/local/bin/whisper-cli'].find(fs.existsSync);
-      if(!whisper || !fs.existsSync(model))throw Error('Install Studio audio tools to generate captions.');
-      const wav=path.join(scratch,'speech.wav');
-      await task(s,ff,[...input,'-ac','1','-ar','16000',wav]);
-      await task(s,whisper,['-m',model,'-l','auto','-ml','36','-sow','-osrt','-of',path.join(scratch,'speech'),'-f',wav]);
-      if(!fs.readFileSync(path.join(scratch,'speech.srt'),'utf8').includes('-->'))throw Error('No speech detected for captions.');
-    });
+    let heart;
+    const modulePath=path.join(process.env.HEART_AI_DIR || path.join(os.homedir(),'AI'),'cli/reel.mjs');
+    if(opts.captionEngine!=='simple' && fs.existsSync(modulePath))heart=await import(pathToFileURL(modulePath).href).catch(()=>null);
+    if(heart){
+      let timed=[];
+      const cache=path.join(dir,'timed-words.json');
+      if(fs.existsSync(cache))timed=JSON.parse(fs.readFileSync(cache,'utf8'));
+      else{
+        const scratch=fs.mkdtempSync(path.join(dir,'words-'));
+        try{
+          fs.writeFileSync(progress,'Timing words with HEART’s local Whisper model…');
+          const wav=path.join(scratch,'original.wav');
+          await task(s,ff,[...input,'-ac','1','-ar','16000',wav]);
+          const timeout=String(Math.max(180000,(s.media?.duration || 0)*1500));
+          const env={...process.env,PATH:path.dirname(ff)+':'+(process.env.PATH || '/usr/bin:/bin')};
+          const heard=await task(s,process.execPath,[path.join(root,'bridge/heart-words.mjs'),modulePath,wav,timeout],env);
+          timed=JSON.parse(heard.stdout).filter(word=>word.w && Number.isFinite(word.a) && word.b>word.a);
+          if(!timed.length){
+            const whisper=['/opt/homebrew/bin/whisper-cli','/usr/local/bin/whisper-cli'].find(fs.existsSync);
+            const model=path.join(root,'.build/models/ggml-base.bin');
+            if(whisper && fs.existsSync(model)){
+              const prefix=path.join(scratch,'words');
+              await task(s,whisper,['-m',model,'-l','auto','-ml','1','-sow','-oj','-of',prefix,'-f',wav]);
+              timed=JSON.parse(fs.readFileSync(prefix+'.json','utf8')).transcription.map(cue=>({w:cue.text.trim(),a:cue.offsets.from/1000,b:cue.offsets.to/1000})).filter(word=>word.w && word.b>word.a);
+            }
+          }
+          if(s.cancelled)throw Error('Cancelled.');
+          if(timed.length)fs.writeFileSync(cache,JSON.stringify(timed));
+        }finally{fs.rmSync(scratch,{force:true,recursive:true});}
+      }
+      if(timed.length){
+        const preset=['classic','karaoke','pop','boxed','minimal'].includes(opts.captionPreset)?opts.captionPreset:'classic';
+        const pos=['high','middle','low'].includes(opts.captionPosition)?opts.captionPosition:'low';
+        const ratio=edit.framing!=='Original'?9/16:(s.media.width*(edit.crop?.w || 1))/(s.media.height*(edit.crop?.h || 1));
+        const canvas={w:Math.round(1080*Math.max(1,ratio)),h:Math.round(1080*Math.max(1,1/ratio))};
+        edit.captionFile=path.join(dir,'speech.ass');
+        fs.writeFileSync(edit.captionFile,heart.assFile(heart.cuesFromTimed(timed),'Kohinoor Devanagari',{preset,pos},canvas));
+        s.captionSource='HEART '+preset+' captions';
+      }
+    }
+    if(!edit.captionFile){
+      s.captionSource='Studio plain captions';
+      edit.captionFile=await produce('speech.srt',async scratch=>{
+        fs.writeFileSync(progress,'Transcribing the original speech on your Mac…');
+        const model=path.join(root,'.build/models/ggml-base.bin');
+        const whisper=['/opt/homebrew/bin/whisper-cli','/usr/local/bin/whisper-cli'].find(fs.existsSync);
+        if(!whisper || !fs.existsSync(model))throw Error('Install Studio audio tools to generate captions.');
+        const wav=path.join(scratch,'speech.wav');
+        await task(s,ff,[...input,'-ac','1','-ar','16000',wav]);
+        await task(s,whisper,['-m',model,'-l','auto','-ml','36','-sow','-osrt','-of',path.join(scratch,'speech'),'-f',wav]);
+        if(!fs.readFileSync(path.join(scratch,'speech.srt'),'utf8').includes('-->'))throw Error('No speech detected for captions.');
+      });
+    }
+
   }
   if(opts.muteVoice===true && !edit.mute && !(edit.music && edit.replaceMusic)){
     edit.instrumentalFile=await produce('backing.wav',async scratch=>{

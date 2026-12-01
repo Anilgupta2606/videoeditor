@@ -168,8 +168,11 @@ enum Renderer {
             video="[branded]"; next+=1
         }
         if let captions=e.captionFile {
-            try FileManager.default.copyItem(at:URL(fileURLWithPath:captions),to:work.appendingPathComponent("speech.srt"))
-            graph+=";"+video+"setpts=PTS+\(start)/TB,subtitles=speech.srt:force_style='FontName=Arial,Bold=1,FontSize=17,Outline=2,MarginV=22',setpts=PTS-\(start)/TB[captioned]"
+            let styled=captions.hasSuffix(".ass")
+            let name=styled ? "speech.ass":"speech.srt"
+            try FileManager.default.copyItem(at:URL(fileURLWithPath:captions),to:work.appendingPathComponent(name))
+            let subtitle=styled ? "ass=speech.ass":"subtitles=speech.srt:force_style='FontName=Arial,Bold=1,FontSize=17,Outline=2,MarginV=22'"
+            graph+=";"+video+"setpts=PTS+\(start)/TB,\(subtitle),setpts=PTS-\(start)/TB[captioned]"
             video="[captioned]"
         }
         let original = m.audio && !e.mute && (e.music.isEmpty || !e.replaceMusic)
