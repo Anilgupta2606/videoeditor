@@ -23,7 +23,7 @@ function settings(){
   const s={...regions};
   for(const id of ['hook','banner','watermark','grade','framing','resolution'])s[id]=$(id).value;
   for(const id of ['trimIn','trimOut','hookSeconds','removalStart','removalEnd','musicVolume','position'])s[id]=Number($(id).value);
-  for(const id of ['mute','replaceMusic','sharpen','aiFill'])s[id]=$(id).checked;
+  for(const id of ['mute','replaceMusic','sharpen','aiFill','captions','muteVoice'])s[id]=$(id).checked;
   s.watermarkOpacity=Number($('watermarkOpacity').value);s.removalEnabled=removalApplied;
   return s;
 }
@@ -64,7 +64,9 @@ for(const role of ['source','music','host']) $(role).onchange=()=>act(async()=>{
   if(role==='source'){
     await installSource(await res.json(),file.name);
   }
-  if(role==='host' && file.type.startsWith('image/') && file.size<15*1024**2)rememberHost(file).catch(()=>{});
+  if(role==='host' && /\.(png|jpe?g|webp)$/i.test(file.name)){
+    try{await rememberHost(file);}catch{status('Host applied. Browser storage could not save this suggestion.');return;}
+  }
   status(file.name+' ready.');
 });
 for(const b of document.querySelectorAll('[data-detach]'))b.onclick=()=>act(async()=>{const role=b.dataset.detach;await post('/clear',{role});$(role).value='';status(role+' removed.');});
@@ -113,13 +115,45 @@ const db=new Promise((resolve,reject)=>{
   const open=indexedDB.open('heart-studio-host',1);open.onupgradeneeded=()=>open.result.createObjectStore('pictures');
   open.onsuccess=()=>resolve(open.result);open.onerror=()=>reject(open.error);
 });
-function showHost(file){
-  const b=$('recentHost');b.hidden=false;b.textContent='Use '+file.name;
-  const image=new Image(40,40),url=URL.createObjectURL(file);image.style.objectFit='contain';image.onload=()=>URL.revokeObjectURL(url);image.src=url;b.prepend(image);
-  b.onclick=()=>act(async()=>{await request('/file?'+new URLSearchParams({role:'host',ext:file.name.split('.').pop().toLowerCase()}),{method:'POST',body:file});status('Saved host picture selected.');});
+let hostPictures=[];
+function showHosts(){
+  const list=$('recentHosts');list.replaceChildren();
+  if(!hostPictures.length)return;
+  const label=document.createElement('h3');label.textContent='Suggested hosts';list.append(label);
+  for(const file of hostPictures){
+    const b=document.createElement('button');b.type='button';b.textContent=file.name;
+    const image=new Image(44,44),url=URL.createObjectURL(file);
+    image.style.objectFit='contain';image.alt='';image.onload=image.onerror=()=>URL.revokeObjectURL(url);image.src=url;b.prepend(image);
+    b.onclick=()=>act(async()=>{await request('/file?'+new URLSearchParams({role:'host',ext:file.name.split('.').pop().toLowerCase()}),{method:'POST',body:file});status('Host selected: '+file.name);});
+    list.append(b);
+  }
 }
-async function rememberHost(file){(await db).transaction('pictures','readwrite').objectStore('pictures').put(file,'last');showHost(file);}
-db.then(d=>{const read=d.transaction('pictures').objectStore('pictures').get('last');read.onsuccess=()=>{if(read.result)showHost(read.result);};}).catch(()=>{});
+const hostsReady=db.then(d=>new Promise((resolve,reject)=>{
+  const store=d.transaction('pictures').objectStore('pictures');
+  const batch=store.get('recent'),legacy=store.get('last');
+  store.transaction.oncomplete=()=>{hostPictures=batch.result || (legacy.result?[legacy.result]:[]);showHosts();resolve();};
+  store.transaction.onerror=()=>reject(store.transaction.error);
+})).catch(()=>{});
+async function rememberHost(file){
+  await hostsReady;
+  hostPictures=[file,...hostPictures.filter(f=>!(f.name===file.name && f.size===file.size && f.lastModified===file.lastModified))].slice(0,6);
+  showHosts();
+  const d=await db;
+  await new Promise((resolve,reject)=>{
+    const tx=d.transaction('pictures','readwrite'),store=tx.objectStore('pictures');
+    store.put(hostPictures,'recent');store.delete('last');
+    tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+  });
+}
+$('musicPick').onclick=()=>act(async()=>{
+  const market=$('market');
+  status('Checking the music chart and matching a song to your video…');
+  const data=await(await post('/music-pick',{topic:$('topic').value || $('hook').value || sourceName,country:market.value})).json();
+  const link=document.createElement('a');link.href=data.song.link;link.target='_blank';link.rel='noopener';
+  link.textContent=data.song.title+' — '+data.song.artist;
+  $('songResult').replaceChildren(link,document.createElement('br'),document.createTextNode('Apple chart #'+data.song.rank+' · '+market.selectedOptions[0].text+' · '+data.date.slice(0,10)+'. '+data.why));
+  status('Suggestion ready. Choose a music file to use in the edit.');
+});
 $('saveEdit').onclick=()=>saveFile(new Blob([JSON.stringify({version:1,sourceName,edit:settings()},null,2)],{type:'application/json'}),'Studio.heartedit');
 $('loadEdit').onchange=()=>act(async()=>{
   const file=$('loadEdit').files[0];if(!file)return;

@@ -1,3 +1,4 @@
+import {prepareAudio,chart} from './bridge/audio.mjs';
 import {importLink} from './import-link.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -136,6 +137,17 @@ http.createServer(async(req,res)=>{
         finally{s.process=null;}
       }
       if(route==='/clear' && ['host','music'].includes(opts.role)){if(s.files[opts.role])fs.rmSync(s.files[opts.role],{force:true});delete s.files[opts.role];return reply(200,{});}
+      if(route==='/music-pick'){
+        const {songs,date}=await chart(opts.country,s.abort.signal);
+        let song=songs[0],why='Top song on this chart.';
+        try{
+          const prompt=JSON.stringify({topic:String(opts.topic || '').slice(0,400),songs:songs.map(({rank,title,artist})=>({rank,title,artist}))});
+          const picked=JSON.parse((await invocation(s,'music-pick',prompt)).stdout);
+          const match=songs.find(row=>row.rank===Number(picked.rank));
+          if(match){song=match;why=picked.why;}
+        }catch(e){if(s.cancelled)throw e;}
+        return reply(200,{song,why,date});
+      }
       if(route==='/review'){
         const response=await fetch('http://127.0.0.1:8899/studio/review',{method:'POST',signal:AbortSignal.any([s.abort.signal,AbortSignal.timeout(80000)]),headers:{'content-type':'application/json','x-studio-request':'1'},body:JSON.stringify({topic:String(opts.topic || '').slice(0,500),hook:String(opts.hook || '').slice(0,500),banner:String(opts.banner || '').slice(0,500),seconds:Number(opts.seconds)||0})});
         if(!response.ok)throw Error('HEART review is unavailable. Use the local post draft below.');
@@ -151,7 +163,12 @@ http.createServer(async(req,res)=>{
       const dest=path.join(s.dir,'result.mp4'),progress=path.join(s.dir,'progress');
       for(const f of [dest,progress]) fs.rmSync(f,{force:true});
       rendering=true;background=true;s.state='running';s.error='';
-      invocation(s,route.slice(1),cfg,at,dest,progress).then(()=>{s.state=s.cancelled?'cancelled':'done';},e=>{s.state=s.cancelled?'cancelled':'error';s.error=e.message;}).finally(()=>{rendering=false;s.busy=false;s.used=Date.now();});
+      (async()=>{
+        await prepareAudio(root,s,edit,opts,progress);
+        fs.writeFileSync(cfg,JSON.stringify(edit));
+        fs.writeFileSync(progress,'Rendering edited video…');
+        await invocation(s,route.slice(1),cfg,at,dest,progress);
+      })().then(()=>{s.state=s.cancelled?'cancelled':'done';},e=>{s.state=s.cancelled?'cancelled':'error';s.error=e.message;}).finally(()=>{rendering=false;s.busy=false;s.used=Date.now();});
       return reply(202,{});
     }finally{if(!background)s.busy=false;}
   }catch(e){if(!res.headersSent && !res.destroyed) reply(400,{error:e.message});}

@@ -26,6 +26,7 @@ struct Edit: Codable, Equatable {
     var mute = false, replaceMusic = false, sharpen = false
     var grade = "Original", framing = "Original", resolution = "Source"
     var crop: Region?, removal: Region?
+    var captionFile: String?, instrumentalFile: String?
     var aiFill: Bool?, removalEnabled: Bool?
     var watermarkOpacity: Double?
     var removalStart = 0.0, removalEnd = 0.0
@@ -166,13 +167,23 @@ enum Renderer {
             graph+=";[\(next):v]scale=\(badge):\(badge):force_original_aspect_ratio=decrease,format=rgba[host];[base][host]overlay=x=W*0.04:y=H-h-H*0.07:eof_action=repeat[branded]"
             video="[branded]"; next+=1
         }
+        if let captions=e.captionFile {
+            try FileManager.default.copyItem(at:URL(fileURLWithPath:captions),to:work.appendingPathComponent("speech.srt"))
+            graph+=";"+video+"setpts=PTS+\(start)/TB,subtitles=speech.srt:force_style='FontName=Arial,Bold=1,FontSize=17,Outline=2,MarginV=22',setpts=PTS-\(start)/TB[captioned]"
+            video="[captioned]"
+        }
         let original = m.audio && !e.mute && (e.music.isEmpty || !e.replaceMusic)
+        var originalStream="0:a:0"
+        if let backing=e.instrumentalFile, original && !frame {
+            args += ["-ss",String(start),"-i",backing]
+            originalStream="\(next):a:0"; next+=1
+        }
         var audio:String?
         if !frame && !e.music.isEmpty {
             args += ["-stream_loop","-1","-ss",String(offset),"-protocol_whitelist","file,pipe","-i",e.music]
             graph+=";[\(next):a:0]volume=\(e.musicVolume)[music]"
-            if original {graph+=";[0:a:0][music]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.97[audio]";audio="[audio]"} else {audio="[music]"}
-        } else if original && !frame {audio="0:a:0"}
+            if original {graph+=";[\(originalStream)][music]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.97[audio]";audio="[audio]"} else {audio="[music]"}
+        } else if original && !frame {audio=originalStream}
         args += ["-filter_complex",graph,"-map",video]
         if let audio {args += ["-map",audio,"-c:a","aac","-b:a","192k"]} else {args += ["-an"]}
         if frame {args += ["-frames:v","1","-f","image2pipe","-vcodec","mjpeg","pipe:1"]}

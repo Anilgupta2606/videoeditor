@@ -25,3 +25,11 @@ For watermark removal, draw the source area, enter the time range and choose **A
 The YouTube panel can format a Short, save a thumbnail, prepare publishing metadata and download post.md. On-device title and metadata generation require Apple Intelligence. Optional HEART AI review sends only the topic, hook, banner and duration through your Mac’s HEART helper and its private writer. It does not upload to YouTube.
 
 For direct Instagram Reel and YouTube imports, install yt-dlp with Homebrew or in `.build/tools` as a Python virtual environment using `pip install 'yt-dlp[default]'` inside that environment. Choose **Import a video link**, paste a public Instagram Reel, YouTube video or Shorts URL, then click **Import link**. Instagram share parameters such as `?igsh=…` are stripped. If the platform restricts a download, use **Import video** with a local copy.
+
+### Sound and host suggestions
+
+In **Sound**, select a music file to mix or replace the original track. **Remove voice, keep background** separates vocals locally. **Caption original speech** burns timed subtitles into the preview and exported MP4 even if the original audio is muted or replaced. Install Homebrew whisper-cpp and run `./install-audio.sh` once for those two options. Vocal separation is approximate.
+
+**Suggest a chart song** checks the selected country’s Apple top songs chart and uses on-device AI to choose a match. If AI is unavailable it shows the chart leader. The recommendation links to the song; importing a music file is a separate action. These rankings measure Apple chart popularity.
+
+The **Brand** panel keeps the six most recently selected host pictures in this browser. Click a thumbnail to apply it again.
