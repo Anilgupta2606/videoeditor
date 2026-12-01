@@ -6,7 +6,7 @@ const status=msg=>{$('status').textContent=msg;};
 function lock(value){
   busy=value;$('cancel').hidden=!value;
   for(const id of ['controls','export','preview','position']) $(id).disabled=busy || !loaded;
-  $('source').disabled=busy || !session;$('youtubeImport').disabled=busy || !session;
+  $('source').disabled=busy || !session;$('importLink').disabled=busy || !session;
 }
 async function request(route,options={}){
   const res=await fetch(api+route,{...options,headers:{'x-studio-request':'1','x-studio-session':session,...options.headers}});
@@ -52,10 +52,10 @@ async function installSource(info,name){
     regions={};removalApplied=false;mode='';$('rectangle').hidden=true;$('trimIn').value=0;$('trimOut').value='';
     $('download').hidden=true;await showFrame();
 }
-$('youtubeImport').onclick=()=>act(async()=>{
-  status('Importing the public YouTube video on this Mac…');
-  const info=await(await post('/youtube',{link:$('youtubeURL').value.trim()})).json();
-  await installSource(info,info.name);status('YouTube footage ready.');
+$('importLink').onclick=()=>act(async()=>{
+  status('Importing the public video on this Mac…');
+  const info=await(await post('/import-link',{link:$('videoURL').value.trim()})).json();
+  await installSource(info,info.name);status(info.name+' ready.');
 });
 for(const role of ['source','music','host']) $(role).onchange=()=>act(async()=>{
   const file=$(role).files[0];if(!file)return;

@@ -1,4 +1,4 @@
-import {youtubeID} from './youtube.mjs';
+import {importLink} from './import-link.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -110,21 +110,29 @@ http.createServer(async(req,res)=>{
         }catch(e){fs.rmSync(dest,{force:true});throw e;}
       }
       const opts=await json(req);
-      if(route==='/youtube'){
-        const id=youtubeID(String(opts.link || ''));
+      if(route==='/import-link' || route==='/youtube'){
+        const link=importLink(String(opts.link || ''));
         const bin=[path.join(root,'.build/tools/bin/yt-dlp'),'/opt/homebrew/bin/yt-dlp','/usr/local/bin/yt-dlp'].find(file=>fs.existsSync(file));
-        if(!bin)throw Error('Install yt-dlp on the Mac to import YouTube links.');
+        if(!bin)throw Error('Install yt-dlp on the Mac to import video links.');
         const dest=path.join(s.dir,randomUUID()+'.mkv');
         try{
-          const job=run(bin,['--ignore-config','--js-runtimes','node:'+process.execPath,'--no-playlist','--no-progress','--no-cache-dir','--max-filesize','1G','--match-filter','!is_live & duration <= 3600','-f','bv*+ba/b','--remux-video','mkv','--merge-output-format','mkv','--ffmpeg-location',fs.existsSync('/opt/homebrew/bin/ffmpeg')?'/opt/homebrew/bin':'/usr/local/bin','-o',dest.slice(0,-3)+'%(ext)s','https://www.youtube.com/watch?v='+id],{timeout:900000,maxBuffer:1024*1024});
+          const job=run(bin,['--ignore-config','--js-runtimes','node:'+process.execPath,'--no-playlist','--no-progress','--no-cache-dir','--max-filesize','1G','--match-filter','!is_live & duration <=? 3600','-f','bv*+ba/b','--remux-video','mkv','--merge-output-format','mkv','--ffmpeg-location',fs.existsSync('/opt/homebrew/bin/ffmpeg')?'/opt/homebrew/bin':'/usr/local/bin','-o',dest.slice(0,-3)+'%(ext)s',link.url],{timeout:900000,maxBuffer:1024*1024});
           s.process=job.child;
           await job;
           if(!fs.existsSync(dest))throw Error('The video is unavailable or exceeds the import limit.');
           const cfg=path.join(s.dir,'probe.json');fs.writeFileSync(cfg,JSON.stringify({...defaults,source:dest}));
           const info=JSON.parse((await invocation(s,'info',cfg)).stdout);
+          if(info.duration>3600)throw Error('The video exceeds the one-hour import limit.');
           if(s.files.source)fs.rmSync(s.files.source,{force:true});s.files.source=dest;s.state='idle';
-          return reply(200,{...info,name:'YouTube '+id});
-        }catch(e){throw Error(s.cancelled?'Import cancelled.':String(e.stderr || e.message).slice(-300));}
+          return reply(200,{...info,name:link.name});
+        }catch(e){
+          fs.rmSync(dest,{force:true});
+          if(s.cancelled)throw Error('Import cancelled.');
+          const detail=String(e.stderr || e.message);
+          if(link.platform==='Instagram' && /login|sign.in|rate.limit|private|not available|unavailable|requested content/i.test(detail))
+            throw Error('Instagram restricted this Reel. If you have the video file, choose Import video.');
+          throw Error(detail.slice(-300));
+        }
         finally{s.process=null;}
       }
       if(route==='/clear' && ['host','music'].includes(opts.role)){if(s.files[opts.role])fs.rmSync(s.files[opts.role],{force:true});delete s.files[opts.role];return reply(200,{});}
