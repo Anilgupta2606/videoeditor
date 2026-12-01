@@ -133,4 +133,4 @@ $('loadEdit').onchange=()=>act(async()=>{
 });
 lock(false);
 try{session=(await(await post('/session',{})).json()).id;status('Connected to your Mac.');lock(false);}
-catch{status('Start Studio on your Mac, then reload this page.');}
+catch{status('Studio could not reach the Mac bridge. Allow local network access, or open the local editor.');$('localEditor').hidden=location.origin===api;}
