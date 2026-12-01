@@ -1,0 +1,136 @@
+const $=id=>document.getElementById(id);
+const api='http://127.0.0.1:8937';
+let session='',loaded=false,busy=false,mode='',sourceName='',resultURL='',frameURL='',anchor;
+let regions={},removalApplied=false;
+const status=msg=>{$('status').textContent=msg;};
+function lock(value){
+  busy=value;$('cancel').hidden=!value;
+  for(const id of ['controls','export','preview','position']) $(id).disabled=busy || !loaded;
+  $('source').disabled=busy || !session;$('youtubeImport').disabled=busy || !session;
+}
+async function request(route,options={}){
+  const res=await fetch(api+route,{...options,headers:{'x-studio-request':'1','x-studio-session':session,...options.headers}});
+  if(!res.ok) throw Error((await res.json()).error || 'Request failed.');
+  return res;
+}
+function post(route,value){return request(route,{method:'POST',body:JSON.stringify(value),headers:{'content-type':'application/json'}});}
+async function act(fn){
+  if(busy)return;
+  lock(true);
+  try{await fn();}catch(e){status(e.message);}finally{lock(false);}
+}
+function settings(){
+  const s={...regions};
+  for(const id of ['hook','banner','watermark','grade','framing','resolution'])s[id]=$(id).value;
+  for(const id of ['trimIn','trimOut','hookSeconds','removalStart','removalEnd','musicVolume','position'])s[id]=Number($(id).value);
+  for(const id of ['mute','replaceMusic','sharpen','aiFill'])s[id]=$(id).checked;
+  s.watermarkOpacity=Number($('watermarkOpacity').value);s.removalEnabled=removalApplied;
+  return s;
+}
+async function showFrame(){
+  const frame=await (await post('/frame',settings())).blob();
+  $('player').pause();$('player').hidden=true;$('empty').hidden=true;
+  if(frameURL)URL.revokeObjectURL(frameURL);frameURL=URL.createObjectURL(frame);
+  $('frame').src=frameURL;await $('frame').decode();$('surface').hidden=false;fit();
+}
+function fit(){
+  const img=$('frame'),monitor=document.querySelector('.monitor');
+  if(!img.naturalWidth)return;
+  const scale=Math.min(monitor.clientWidth/img.naturalWidth,monitor.clientHeight/img.naturalHeight);
+  $('surface').style.width=(img.naturalWidth*scale)+'px';$('surface').style.height=(img.naturalHeight*scale)+'px';
+}
+new ResizeObserver(fit).observe(document.querySelector('.monitor'));
+for(const panel of document.querySelectorAll('[data-panel]')){
+  const b=document.createElement('button');b.textContent=panel.dataset.panel;b.classList.toggle('active',!panel.hidden);
+  b.onclick=()=>{for(const el of document.querySelectorAll('[data-panel]'))el.hidden=el!==panel;for(const el of document.querySelectorAll('nav button'))el.classList.toggle('active',el===b);};
+  document.querySelector('nav').append(b);
+}
+for(const val of ['Original','Vivid','Warm','Cool','Brighten','Contrast','Monochrome','Vignette','Denoise'])$('grade').add(new Option(val));
+async function installSource(info,name){
+    loaded=true;sourceName=name;$('title').textContent=name;
+    $('position').max=Math.max(0,info.duration-.1);$('position').value=0;$('clock').textContent='0.0 s';
+    regions={};removalApplied=false;mode='';$('rectangle').hidden=true;$('trimIn').value=0;$('trimOut').value='';
+    $('download').hidden=true;await showFrame();
+}
+$('youtubeImport').onclick=()=>act(async()=>{
+  status('Importing the public YouTube video on this Mac…');
+  const info=await(await post('/youtube',{link:$('youtubeURL').value.trim()})).json();
+  await installSource(info,info.name);status('YouTube footage ready.');
+});
+for(const role of ['source','music','host']) $(role).onchange=()=>act(async()=>{
+  const file=$(role).files[0];if(!file)return;
+  status('Importing '+file.name+' on this Mac…');
+  const res=await request('/file?'+new URLSearchParams({role,ext:file.name.split('.').pop().toLowerCase()}),{method:'POST',body:file});
+  if(role==='source'){
+    await installSource(await res.json(),file.name);
+  }
+  if(role==='host' && file.type.startsWith('image/') && file.size<15*1024**2)rememberHost(file).catch(()=>{});
+  status(file.name+' ready.');
+});
+for(const b of document.querySelectorAll('[data-detach]'))b.onclick=()=>act(async()=>{const role=b.dataset.detach;await post('/clear',{role});$(role).value='';status(role+' removed.');});
+$('position').oninput=()=>{$('clock').textContent=Number($('position').value).toFixed(1)+' s';};
+$('position').onchange=()=>act(showFrame);
+for(const b of document.querySelectorAll('[data-draw]'))b.onclick=()=>act(async()=>{await showFrame();mode=b.dataset.draw;$('rectangle').hidden=true;status('Drag a rectangle on the source frame.');});
+for(const b of document.querySelectorAll('[data-clear]'))b.onclick=()=>{delete regions[b.dataset.clear];mode='';$('rectangle').hidden=true;status('Selection cleared.');};
+const surface=$('surface');
+function point(e){const r=surface.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))];}
+function region(e){const [x,y]=point(e);return {x:Math.min(anchor[0],x),y:Math.min(anchor[1],y),w:Math.abs(x-anchor[0]),h:Math.abs(y-anchor[1])};}
+surface.onpointerdown=e=>{if(mode && !busy){e.preventDefault();anchor=point(e);surface.setPointerCapture(e.pointerId);}};
+surface.onpointermove=e=>{if(!anchor)return;const r=region(e);Object.assign($('rectangle').style,{left:r.x*100+'%',top:r.y*100+'%',width:r.w*100+'%',height:r.h*100+'%'});$('rectangle').hidden=false;};
+surface.onpointerup=e=>{if(!anchor)return;const r=region(e);anchor=null;if(r.w<.005 || r.h<.005)return;regions[mode]=r;if(mode==='removal')removalApplied=false;status('Selected '+(mode==='crop'?'crop':'watermark area. Set times and press Apply')+'.');mode='';};
+surface.onpointercancel=()=>{anchor=null;};
+$('suggest').onclick=()=>act(async()=>{const topic=$('topic').value.trim() || sourceName.replace(/\.[^.]+$/,'');status('Writing on this Mac…');const s=await(await post('/suggest',{topic})).json();$('hook').value=s.hook;$('banner').value=s.banner;status('Suggested titles are ready to edit.');});
+for(const name of ['preview','export'])$(name).onclick=()=>act(async()=>{
+  $('download').hidden=true;status('Rendering on your Mac…');await post('/'+name,settings());
+  for(;;){
+    await new Promise(r=>setTimeout(r,750));const job=await(await request('/status')).json();
+    if(job.state==='cancelled')throw Error('Render cancelled.');
+    if(job.state==='error')throw Error(job.message);
+    if(job.state==='done')break;status(job.message);
+  }
+  const blob=await(await request('/result')).blob();if(resultURL)URL.revokeObjectURL(resultURL);resultURL=URL.createObjectURL(blob);
+  $('surface').hidden=true;$('player').src=resultURL;$('player').hidden=false;
+  if(name==='preview'){await $('player').play().catch(()=>{});status('Edited preview ready.');}
+  else{const a=$('download');a.href=resultURL;a.download=sourceName.replace(/\.[^.]+$/,'')+'.edited.mp4';a.hidden=false;status('Export ready to save.');}
+});
+$('cancel').onclick=async()=>{try{await post('/cancel',{});status('Cancellation requested.');}catch(e){status(e.message);}};
+for(const id of ['removalStart','removalEnd'])$(id).oninput=()=>{removalApplied=false;status('Press Apply to use the new range.');};
+$('applyArea').onclick=()=>{
+  const {removalStart,removalEnd}=settings();
+  if(!regions.removal)return status('Draw the watermark area first.');
+  if(removalStart<0 || (removalEnd && removalEnd<=removalStart))return status('End time must follow the start.');
+  removalApplied=true;status(removalEnd?'Watermark removal applied to the selected interval.':'Watermark removal applied through the end of the clip.');
+};
+function saveFile(blob,name){
+  const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+$('short').onclick=()=>{const at=Number($('position').value);$('framing').value='9:16 fill';$('trimIn').value=at;$('trimOut').value=Math.min(at+180,Number($('position').max)+.1);status('Vertical Short ready to preview.');};
+$('thumbnail').onclick=()=>act(async()=>{saveFile(await(await post('/frame',settings())).blob(),'thumbnail.jpg');status('Source thumbnail saved.');});
+$('postDraft').onclick=()=>act(async()=>{status('Drafting metadata on this Mac…');const topic=[$('topic').value || sourceName,$('hook').value,$('banner').value].filter(Boolean).join(' / ');const d=await(await post('/post',{topic})).json();$('postText').value='# '+d.title+'\n\n'+d.description+'\n\n## Tags\n'+d.tags;status('Publishing draft ready to edit.');});
+$('savePost').onclick=()=>{if(!$('postText').value.trim())return status('Write or generate a publishing draft first.');saveFile(new Blob([$('postText').value],{type:'text/markdown'}),'post.md');};
+$('review').onclick=()=>act(async()=>{status('Asking HEART to review your edit settings…');const edit=settings(),duration=Number($('position').max)+.1;const review=await(await post('/review',{...edit,topic:$('topic').value || sourceName,seconds:(edit.trimOut||duration)-edit.trimIn})).json();$('feedback').textContent=review.text;status('HEART review ready.');});
+const db=new Promise((resolve,reject)=>{
+  const open=indexedDB.open('heart-studio-host',1);open.onupgradeneeded=()=>open.result.createObjectStore('pictures');
+  open.onsuccess=()=>resolve(open.result);open.onerror=()=>reject(open.error);
+});
+function showHost(file){
+  const b=$('recentHost');b.hidden=false;b.textContent='Use '+file.name;
+  const image=new Image(40,40),url=URL.createObjectURL(file);image.style.objectFit='contain';image.onload=()=>URL.revokeObjectURL(url);image.src=url;b.prepend(image);
+  b.onclick=()=>act(async()=>{await request('/file?'+new URLSearchParams({role:'host',ext:file.name.split('.').pop().toLowerCase()}),{method:'POST',body:file});status('Saved host picture selected.');});
+}
+async function rememberHost(file){(await db).transaction('pictures','readwrite').objectStore('pictures').put(file,'last');showHost(file);}
+db.then(d=>{const read=d.transaction('pictures').objectStore('pictures').get('last');read.onsuccess=()=>{if(read.result)showHost(read.result);};}).catch(()=>{});
+$('saveEdit').onclick=()=>saveFile(new Blob([JSON.stringify({version:1,sourceName,edit:settings()},null,2)],{type:'application/json'}),'Studio.heartedit');
+$('loadEdit').onchange=()=>act(async()=>{
+  const file=$('loadEdit').files[0];if(!file)return;
+  const doc=JSON.parse(await file.text());if(doc.version!==1 || !doc.edit)throw Error('Choose a web Studio project.');
+  const edit=doc.edit;for(const [id,v] of Object.entries(settings())){
+    if(!$(id) || edit[id]==null)continue;
+    if(typeof v==='boolean')$(id).checked=edit[id]===true;else $(id).value=edit[id];
+  }
+  regions={};for(const k of ['removal','crop'])if(edit[k])regions[k]=edit[k];
+  removalApplied=edit.removalEnabled===true;await showFrame();status('Edit settings loaded. Check the selected source, host and music before exporting.');
+});
+lock(false);
+try{session=(await(await post('/session',{})).json()).id;status('Connected to your Mac.');lock(false);}
+catch{status('Start Studio on your Mac, then reload this page.');}

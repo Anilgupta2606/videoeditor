@@ -1,1 +1,27 @@
-# videoeditor
+# HEART Studio
+
+[Open the web editor](https://anilgupta2606.github.io/videoeditor/) · [Open on this Mac](http://127.0.0.1:8937/)
+
+Install the rendering bridge once on the Mac where you edit. The GitHub Pages site contains the interface. Imported media, previews and exports are processed on the Mac. The browser may ask for local network access.
+
+## Install
+
+Requires macOS 26+, Xcode command-line tools, Node.js, Python 3 and Homebrew FFmpeg with drawtext and delogo.
+
+```sh
+git clone https://github.com/Anilgupta2606/videoeditor.git ~/videoeditor
+cd ~/videoeditor
+./install.sh
+```
+
+The bridge starts at login. After updating the checkout, run `./install.sh` again. To install offline watermark inpainting, run `native/install-fill.sh`. The native Mac app shares this renderer. Build it with `native/build.sh "$HOME/Applications/HEART Studio.app"`.
+
+## Edit a video
+
+Import a video, scrub to a frame, and adjust Picture, Titles, Brand or Sound. Play edited preview renders six seconds. Export MP4 creates a downloadable copy. Cancel stops an active render. Unused sessions expire after an hour.
+
+For watermark removal, draw the source area, enter the time range and choose **Apply selected area and times**. An empty end time means the rest of the video. Use watermark opacity to adjust a new channel mark.
+
+The YouTube panel can format a Short, save a thumbnail, prepare publishing metadata and download post.md. On-device title and metadata generation require Apple Intelligence. Optional HEART AI review sends only the topic, hook, banner and duration through your Mac’s HEART helper and its private writer. It does not upload to YouTube.
+
+For direct YouTube imports, install yt-dlp with Homebrew or in `.build/tools` as a Python virtual environment. Paste a public video or Shorts URL under **Import a YouTube link**. YouTube controls availability and may require sign-in for some videos.

@@ -1,0 +1,182 @@
+import AppKit
+import Foundation
+
+struct StudioError: LocalizedError {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
+}
+
+struct Region: Codable, Equatable {
+    var x: Double, y: Double, w: Double, h: Double
+    func pixels(_ width: Int, _ height: Int, inset: Int = 0) throws -> (Int, Int, Int, Int) {
+        guard [x,y,w,h].allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 1 }) else { throw StudioError("Invalid selection.") }
+        let left = max(inset, Int(x * Double(width)) / 2 * 2)
+        let top = max(inset, Int(y * Double(height)) / 2 * 2)
+        let right = min(width-inset, Int(ceil((x+w)*Double(width)/2))*2)
+        let bottom = min(height-inset, Int(ceil((y+h)*Double(height)/2))*2)
+        guard right-left >= 4, bottom-top >= 4 else { throw StudioError("Draw a larger selection.") }
+        return (left,top,right-left,bottom-top)
+    }
+}
+
+struct Edit: Codable, Equatable {
+    var source = "", hook = "", banner = "", watermark = "", host = "", music = ""
+    var hookSeconds = 3.0, trimIn = 0.0, trimOut = 0.0, musicVolume = 0.35
+    var mute = false, replaceMusic = false, sharpen = false
+    var grade = "Original", framing = "Original", resolution = "Source"
+    var crop: Region?, removal: Region?
+    var aiFill: Bool?, removalEnabled: Bool?
+    var watermarkOpacity: Double?
+    var removalStart = 0.0, removalEnd = 0.0
+}
+struct Media {
+    var width: Int, height: Int, duration: Double, audio: Bool
+    var rate = "30"
+}
+enum Renderer {
+    static let grades = ["Original":"","Vivid":"eq=saturation=1.2:contrast=1.04","Warm":"colorchannelmixer=rr=1.05:bb=0.95","Cool":"colorchannelmixer=rr=0.95:bb=1.05","Brighten":"eq=gamma=1.14","Contrast":"eq=contrast=1.12","Monochrome":"hue=s=0","Vignette":"vignette=PI/6","Denoise":"hqdn3d=2:1.5:3:2.25"]
+    static let gradeNames = ["Original","Vivid","Warm","Cool","Brighten","Contrast","Monochrome","Vignette","Denoise"]
+    static func run(_ tool: String, _ args: [String], _ folder: URL? = nil) throws -> Data {
+        let paths = ["/opt/homebrew/bin/","/usr/local/bin/"]
+        guard let bin = paths.map({$0+tool}).first(where:FileManager.default.isExecutableFile(atPath:)) else { throw StudioError("Install FFmpeg with Homebrew to use this editor.") }
+        let p = Process(), pipe = Pipe()
+        p.executableURL = URL(fileURLWithPath:bin); p.arguments = ProcessInfo.processInfo.environment["STUDIO_WEB"] == "1" ? args.flatMap { $0 == "-i" ? ["-format_whitelist","mov,matroska,webm,image2,image2pipe,png_pipe,jpeg_pipe,webp_pipe,wav,mp3,aac,flac,ogg","-i"] : [$0] } : args; p.currentDirectoryURL=folder
+        p.standardOutput=pipe; p.standardError=pipe
+        try p.run()
+        let data=pipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        guard p.terminationStatus==0 else { throw StudioError(String((String(data:data,encoding:.utf8) ?? "Media processing failed").suffix(900))) }
+        return data
+    }
+    static func probe(_ file: String) throws -> Media {
+        let allowed = ProcessInfo.processInfo.environment["STUDIO_WEB"] == "1" ? ["-format_whitelist","mov,matroska,webm"]:[]
+        let data=try run("ffprobe",allowed+["-v","error","-protocol_whitelist","file,pipe","-show_streams","-show_format","-of","json",file])
+        let json=try JSONSerialization.jsonObject(with:data) as? [String:Any]
+        let streams=json?["streams"] as? [[String:Any]] ?? []
+        guard let v=streams.first(where:{$0["codec_type"] as? String=="video"}),
+              let width=v["width"] as? Int, let height=v["height"] as? Int,
+              let duration=Double((v["duration"] as? String) ?? "") ?? Double((json?["format"] as? [String:Any])?["duration"] as? String ?? ""),
+              duration.isFinite, duration>0 else { throw StudioError("Choose a readable video with a known duration.") }
+        let sar=(v["sample_aspect_ratio"] as? String ?? "").split(separator:":").compactMap{Double($0)}
+        let ratio = sar.count==2 && sar[0]>0 && sar[1]>0 ? sar[0]/sar[1] : 1
+        let w=max(2,Int((Double(width)*ratio/2).rounded())*2), h=max(2,height/2*2)
+        let rotation=(v["side_data_list"] as? [[String:Any]])?.compactMap{$0["rotation"] as? Int}.first ?? 0
+        let swap=abs(rotation)%180==90
+        let rate = v["avg_frame_rate"] as? String ?? "30"
+        return Media(width:swap ? h:w,height:swap ? w:h,duration:duration,audio:streams.contains{$0["codec_type"] as? String=="audio"},rate:rate=="0/0" ? "30":rate)
+    }
+    private static let fillLock=NSLock()
+    static func fill(_ e:Edit,_ m:Media,start:Double,length:Double,rect:[Int],single:Bool,to url:URL,progress:URL?) throws {
+        fillLock.lock()
+        defer {fillLock.unlock()}
+        let root=FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/HEART Studio/Fill")
+        let python=root.appendingPathComponent("venv/bin/python")
+        let model=root.appendingPathComponent("lama_fp32.onnx")
+        guard FileManager.default.isExecutableFile(atPath:python.path),FileManager.default.isReadableFile(atPath:model.path) else {throw StudioError("Install local AI fill using native/install-fill.sh first.")}
+        let sibling=URL(fileURLWithPath:CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent("fill.py")
+        guard let script=Bundle.main.url(forResource:"fill",withExtension:"py") ?? (FileManager.default.isReadableFile(atPath:sibling.path) ? sibling:nil) else {throw StudioError("AI fill component missing from app bundle.")}
+        let p=Process(), errors=Pipe()
+        p.executableURL=python
+        guard let ffmpeg=["/opt/homebrew/bin/ffmpeg","/usr/local/bin/ffmpeg"].first(where:FileManager.default.isExecutableFile(atPath:)) else {throw StudioError("FFmpeg is missing.")}
+        p.arguments=[script.path,model.path,ffmpeg,e.source,url.path,String(start),String(length),m.rate]+([m.width,m.height]+rect+[single ? 1:0]).map(String.init)
+        if let progress {p.arguments?.append(progress.path)}
+        p.standardError=errors
+        try p.run()
+        let data=errors.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        guard p.terminationStatus==0 else {throw StudioError("AI fill failed. "+String((String(decoding:data,as:UTF8.self)).suffix(550)))}
+    }
+    static func sourceFrame(_ e: Edit,_ m: Media,_ time: Double) throws -> Data {
+        let w=min(960,m.width), h=max(2,Int(Double(w*m.height)/Double(m.width)))
+        return try run("ffmpeg",["-v","error","-nostdin","-ss",String(min(time,max(0,m.duration-0.1))),"-protocol_whitelist","file,pipe","-i",e.source,"-vf","scale=\(w):\(h),setsar=1","-frames:v","1","-f","image2pipe","-vcodec","mjpeg","pipe:1"])
+    }
+    // Preview and export use the same filter graph. Time is measured on the original source.
+    static func render(_ e: Edit,_ m: Media, from position: Double, seconds: Double, frame: Bool, output: URL?, progress: URL? = nil) throws -> Data {
+        let end=e.trimOut>0 ? min(m.duration,e.trimOut):m.duration
+        guard e.trimIn>=0, end-e.trimIn>=0.1 else { throw StudioError("The end must follow the start by at least 0.1 seconds.") }
+        let start=min(max(position,e.trimIn),max(e.trimIn,end-0.1)), length=min(seconds,end-start)
+        let work=FileManager.default.temporaryDirectory.appendingPathComponent("heart-render-"+UUID().uuidString)
+        try FileManager.default.createDirectory(at:work,withIntermediateDirectories:true)
+        defer { try? FileManager.default.removeItem(at:work) }
+        var args=["-nostdin","-v","error","-ss",String(start),"-protocol_whitelist","file,pipe","-i",e.source]
+        var w=m.width,h=m.height, filters=["scale=\(w):\(h)","setsar=1"]
+        var patch: (URL, Int, Int, Double, Double)?
+        if let region=e.removal, e.removalEnabled != false {
+            let (x,y,bw,bh)=try region.pixels(w,h,inset:e.aiFill == true ? 0:2)
+            let until=e.removalEnd>0 ? e.removalEnd:m.duration
+            guard until > e.removalStart else { throw StudioError("Check the watermark removal time range.") }
+            if e.aiFill == true {
+                let begin=max(start,e.removalStart), stop=min(start+length,until)
+                if begin < stop && (!frame || begin == start) {
+                    let url=work.appendingPathComponent("patch.mkv")
+                    try fill(e,m,start:begin,length:stop-begin,rect:[x,y,bw,bh],single:frame,to:url,progress:progress)
+                    patch=(url,x,y,begin-start,stop-start)
+                }
+            } else {
+            filters.append("delogo=x=\(x):y=\(y):w=\(bw):h=\(bh):enable='gte(t,\(e.removalStart-start))*lt(t,\(until-start))'")
+            }
+        }
+        if let region=e.crop {
+            let (x,y,bw,bh)=try region.pixels(w,h)
+            filters.append("crop=\(bw):\(bh):\(x):\(y)"); w=bw;h=bh
+        }
+        let short=e.framing != "Original", target=e.resolution=="4K" ? 2160 : 1080
+        if short {
+            let height=target*16/9, fill=e.framing=="9:16 fill"
+            filters.append("scale=\(target):\(height):force_original_aspect_ratio=\(fill ? "increase":"decrease"):force_divisible_by=2:flags=lanczos")
+            filters.append(fill ? "crop=\(target):\(height)" : "pad=\(target):\(height):(ow-iw)/2:(oh-ih)/2")
+            w=target;h=height
+        } else if e.resolution != "Source" {
+            let scale=Double(target)/Double(min(w,h)); w=max(2,Int((Double(w)*scale/2).rounded())*2);h=max(2,Int((Double(h)*scale/2).rounded())*2)
+            filters.append("scale=\(w):\(h):flags=lanczos")
+        }
+        filters.append("setsar=1")
+        if let g=grades[e.grade], !g.isEmpty {filters.append(g)}
+        if e.sharpen {filters.append("unsharp=5:5:0.65")}
+        let offset=start-e.trimIn
+        func title(_ value:String,_ file:String,_ fraction:Double,_ y:String,_ enable:String,_ watermark:Bool=false) throws {
+            guard !value.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else {return}
+            let font="/System/Library/Fonts/Supplemental/Arial Bold.ttf"
+            let lines=value.components(separatedBy:.newlines)
+            let longest=lines.map{($0 as NSString).size(withAttributes:[.font:NSFont.boldSystemFont(ofSize:100)]).width}.max() ?? 1
+            let size=max(2,Int(min(Double(w)*fraction,Double(w)*0.87*100/max(1,longest))))
+            try value.write(to:work.appendingPathComponent(file),atomically:true,encoding:.utf8)
+            let x=watermark ? "w-tw-w*0.04":"(w-tw)/2"
+            filters.append("drawtext=fontfile='\(font)':textfile=\(file):expansion=none:fontsize=\(size):fontcolor=white@\(watermark ? String(max(0.05,min(1,e.watermarkOpacity ?? 0.32))):"1"):borderw=\(watermark ? 0:max(1,size/18)):bordercolor=black@0.8:x=\(x):y=\(y):enable='\(enable)'")
+        }
+        let hookEnd=e.hook.isEmpty ? 0:e.hookSeconds
+        try title(e.hook,"hook.txt",0.065,"h*0.12","lt(t,\(hookEnd-offset))")
+        try title(e.banner,"banner.txt",0.052,"h*0.10","gte(t,\(hookEnd-offset))")
+        try title(e.watermark,"watermark.txt",0.042,"h-th-h*0.06","1",true)
+        var graph="[0:v:0]", next=1
+        if let (url,x,y,begin,stop)=patch {
+            args += ["-i",url.path]
+            graph += filters.prefix(2).joined(separator:",")+"[src];[1:v]setpts=PTS-STARTPTS+\(begin)/TB[patch];[src][patch]overlay=x=\(x):y=\(y):enable='gte(t,\(begin))*lt(t,\(stop))'[clean];[clean]"
+            filters.removeFirst(2)
+            next+=1
+        }
+        graph+=filters.joined(separator:",")+"[base]"
+        var video="[base]"
+        if !e.host.isEmpty {
+            let still = ["png","jpg","jpeg","webp","heic"].contains(URL(fileURLWithPath:e.host).pathExtension.lowercased())
+            if !still {args += ["-stream_loop","-1","-ss",String(offset)]}
+            args += ["-protocol_whitelist","file,pipe","-i",e.host]
+            let badge=max(16,Int(Double(min(w,h))*0.21)/2*2)
+            graph+=";[\(next):v]scale=\(badge):\(badge):force_original_aspect_ratio=decrease,format=rgba[host];[base][host]overlay=x=W*0.04:y=H-h-H*0.07:eof_action=repeat[branded]"
+            video="[branded]"; next+=1
+        }
+        let original = m.audio && !e.mute && (e.music.isEmpty || !e.replaceMusic)
+        var audio:String?
+        if !frame && !e.music.isEmpty {
+            args += ["-stream_loop","-1","-ss",String(offset),"-protocol_whitelist","file,pipe","-i",e.music]
+            graph+=";[\(next):a:0]volume=\(e.musicVolume)[music]"
+            if original {graph+=";[0:a:0][music]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.97[audio]";audio="[audio]"} else {audio="[music]"}
+        } else if original && !frame {audio="0:a:0"}
+        args += ["-filter_complex",graph,"-map",video]
+        if let audio {args += ["-map",audio,"-c:a","aac","-b:a","192k"]} else {args += ["-an"]}
+        if frame {args += ["-frames:v","1","-f","image2pipe","-vcodec","mjpeg","pipe:1"]}
+        else if let output {args += ["-t",String(length),"-c:v","libx264","-preset","veryfast","-crf","18","-pix_fmt","yuv420p","-movflags","+faststart","-n",output.path]}
+        return try run("ffmpeg",args,work)
+    }
+}
