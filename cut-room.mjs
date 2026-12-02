@@ -1,6 +1,6 @@
 import {newShot,seconds,lengthOf,slice,mappedCues,srt} from './sequence.mjs';
 
-export function cutRoom({$,act,post,request,status,settings,seek,setRemoval,draftMeter,restoreControls,refresh,preview,saveFile,attachments,relinkAttachment}){
+export function cutRoom({ephemeralPost,$,act,post,request,status,settings,seek,setRemoval,draftMeter,restoreControls,refresh,preview,saveFile,attachments,relinkAttachment}){
   let project=null,selected=0,rows=[],row=null,placing=false,pending=null,last='',recoveryKey='',replaying=false;
   let past=[],future=[],known=new Map(),held=new Map();
   const clock=()=>Number($('position').value);
@@ -25,6 +25,11 @@ export function cutRoom({$,act,post,request,status,settings,seek,setRemoval,draf
     for(const [role,file] of Object.entries(files))if(file){refs[role]=fileRef(file);held.set(key(refs[role]),file);}
     return {version:2,sourceName:project.media.base.name,edit:settings(),sequence:project,attachments:refs};
   }
+  function persistentSnapshot(serialized){
+    const doc=JSON.parse(serialized);
+    if(ephemeralPost())delete doc.edit.postText;
+    return JSON.stringify(doc);
+  }
   function historyButtons(){
     $('cancelRestore').hidden=!pending;
     $('undoEdit').disabled=!past.length;$('redoEdit').disabled=!future.length;
@@ -40,7 +45,7 @@ export function cutRoom({$,act,post,request,status,settings,seek,setRemoval,draf
       past.push(last);if(past.length>40)past.shift();
     }
     future=[];last=serialized;
-    try{localStorage.setItem(recoveryKey,serialized);}catch{status('Autosave storage is full. Save the project to a file.');}
+    try{localStorage.setItem(recoveryKey,persistentSnapshot(serialized));}catch{status('Autosave storage is full. Save the project to a file.');}
     historyButtons();
   }
   function pickShot(){
@@ -125,11 +130,11 @@ export function cutRoom({$,act,post,request,status,settings,seek,setRemoval,draf
   async function travel(undo){
     const from=undo?past:future,to=undo?future:past;if(!from.length)return;
     replaying=true;
-    try{const next=from.at(-1);await restore(JSON.parse(next));to.push(last);from.pop();last=next;localStorage.setItem(recoveryKey,next);}
+    try{const next=from.at(-1);await restore(JSON.parse(next));to.push(last);from.pop();last=next;localStorage.setItem(recoveryKey,persistentSnapshot(next));}
     finally{replaying=false;historyButtons();}
   }
   button('undoEdit',()=>travel(true));button('redoEdit',()=>travel(false));
-  button('saveVersion',async()=>{localStorage.setItem(recoveryKey+':'+$('versionSlot').value,JSON.stringify(snapshot()));status('Opening version saved.');});
+  button('saveVersion',async()=>{localStorage.setItem(recoveryKey+':'+$('versionSlot').value,persistentSnapshot(JSON.stringify(snapshot())));status('Opening version saved.');});
   button('openVersion',async()=>{const saved=localStorage.getItem(recoveryKey+':'+$('versionSlot').value);if(!saved)throw Error('Save this version first.');await restore(JSON.parse(saved));await preview(settings().trimIn);});
   button('recoverCut',async()=>{const raw=localStorage.getItem(recoveryKey);if(raw)await restore(JSON.parse(raw));});
   $('relinkCut').onchange=()=>act(async()=>{
@@ -283,11 +288,11 @@ export function cutRoom({$,act,post,request,status,settings,seek,setRemoval,draf
     if(start<0||end<=start||end>lengthOf(project.shots)+.1)throw Error('Choose layer times inside the sequence.');
     if(name==='removal'){
       if(!settings().removal)throw Error('Draw a removal region in Brand first.');setRemoval(start,end);
-    }else project.layers[name]={start,end,x,y};
+    }else {project.layers[name]={start,end,x,y};if(name==='hook'||name==='banner'){ $(name+'X').value=x;$(name+'Y').value=y; }}
     showLayer();
   }
   button('saveLayer',async()=>range($('layerName').value,...['Start','End','X','Y'].map(k=>Number($('layer'+k).value))));
-  button('resetLayer',async()=>{delete project.layers[$('layerName').value];if($('layerName').value==='removal'){setRemoval(0,0);}showLayer();});
+  button('resetLayer',async()=>{delete project.layers[$('layerName').value];if(['hook','banner'].includes($('layerName').value)){for(const k of ['X','Y'])$($('layerName').value+k).value=-1;}if($('layerName').value==='removal'){setRemoval(0,0);}showLayer();});
   button('placeLayer',async()=>{if($('layerName').value==='removal')throw Error('Use Brand → Draw area to position a removal mask.');placing=true;status('Click the preview monitor to position this layer.');});
   document.querySelector('.monitor').addEventListener('pointerdown',e=>{
     if(!placing)return;placing=false;e.preventDefault();e.stopImmediatePropagation();

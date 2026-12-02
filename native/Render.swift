@@ -33,6 +33,7 @@ struct Edit: Codable, Equatable {
     var focusPoints:[FocusPoint]?, speechSpans:[SpeechSpan]?
     var layers:[String:LayerRange]?,musicAutomation:[MusicRange]?,proxy:Bool?,captionPlacement:String?
     var subscribeStyle:String?
+    var hookScale:Double?,bannerScale:Double?,hookX:Double?,hookY:Double?,bannerX:Double?,bannerY:Double?
     var hostSide:String?, bannerLow:Bool?
     var captionFile: String?, instrumentalFile: String?
     var aiFill: Bool?, removalEnabled: Bool?
@@ -160,12 +161,16 @@ enum Renderer {
             let font="/System/Library/Fonts/Supplemental/Arial Bold.ttf"
             let lines=value.components(separatedBy:.newlines)
             let longest=lines.map{($0 as NSString).size(withAttributes:[.font:NSFont.boldSystemFont(ofSize:100)]).width}.max() ?? 1
-            let size=max(2,Int(min(Double(w)*fraction,Double(w)*0.87*100/max(1,longest))))
+            let hook=file=="hook.txt", banner=file=="banner.txt"
+            let scale=(hook ? e.hookScale : banner ? e.bannerScale : nil) ?? 1
+            let size=max(2,Int(min(Double(w)*fraction*scale,Double(w)*(scale==1 ? 0.87 : 0.98)*100/max(1,longest))))
             try value.write(to:work.appendingPathComponent(file),atomically:true,encoding:.utf8)
             let layer=e.layers?[file.components(separatedBy:".")[0]]
-            let y=layer.map{"(h-th)*"+String($0.y)} ?? y
+            let customY=hook ? e.hookY : banner ? e.bannerY : nil
+            let customX=hook ? e.hookX : banner ? e.bannerX : nil
+            let y=customY.map{"(h-th)*"+String($0)} ?? layer.map{"(h-th)*"+String($0.y)} ?? y
             let enable=layer.map{"between(t,\($0.start-start),\($0.end-start))"} ?? enable
-            let x=layer.map{"(w-tw)*"+String($0.x)} ?? (watermark ? "w-tw-w*0.04":"(w-tw)/2")
+            let x=customX.map{"(w-tw)*"+String($0)} ?? layer.map{"(w-tw)*"+String($0.x)} ?? (watermark ? "w-tw-w*0.04":"(w-tw)/2")
             filters.append("drawtext=fontfile='\(font)':textfile=\(file):expansion=none:fontsize=\(size):fontcolor=white@\(watermark ? String(max(0.05,min(1,e.watermarkOpacity ?? 0.32))):"1"):borderw=\(watermark ? 0:max(1,size/18)):bordercolor=black@0.8:x=\(x):y=\(y):enable='\(enable)'")
         }
         let hookEnd=e.hook.isEmpty ? 0:e.hookSeconds

@@ -1,3 +1,4 @@
+import {publishingDraft,heartModule} from './bridge/import-post.mjs';
 import {accompanyingPost} from './bridge/post-file.mjs';
 import {conform,soundMetrics,shotGrade} from './bridge/sequence.mjs';
 import {srt} from './sequence.mjs';
@@ -22,7 +23,7 @@ const worker=path.join(root,'.build/StudioWorker.app/Contents/MacOS/StudioWorker
 const port=8937, local='http://127.0.0.1:'+port;
 const allowed=new Set([local,'https://anilgupta2606.github.io']);
 const assets={'/':'index.html','/index.html':'index.html','/edit-session.mjs':'edit-session.mjs','/app.js':'app.js','/studio.css':'studio.css'};
-for(const name of ['sequence','cut-room'])assets['/'+name+'.mjs']=name+'.mjs';
+for(const name of ['sequence','cut-room','titles'])assets['/'+name+'.mjs']=name+'.mjs';
 const types={html:'text/html',css:'text/css',js:'text/javascript',mjs:'text/javascript'};
 const base=fs.mkdtempSync(path.join(os.tmpdir(),'heart-web-studio-'));
 const sessions=new Map();
@@ -50,9 +51,25 @@ function settings(s,opts){
     if(!['x','y','w','h'].every(k=>Number.isFinite(r[k]) && r[k]>=0 && r[k]<=1)) throw Error('Invalid selection.');
     result[key]=r;
   }
+  for(const key of ['hook','banner']){
+    if(opts[key+'Enabled']===false)result[key]='';
+    for(const [suffix,min,max] of [['Scale',.35,3],['X',0,1],['Y',0,1]]){
+      const value=opts[key+suffix];
+      if(Number.isFinite(value)&&value>=min&&value<=max)result[key+suffix]=value;
+    }
+  }
+  if(!result.host && opts.useDefaultHost===true)result.host=s.defaultHost||'';
   result.aiFill=opts.aiFill===true;
   if(!result.source) throw Error('Choose a source video.');
   return result;
+}
+async function defaultHost(s){
+  try{
+    const {HOST_FILE}=await import(heartModule('commentary.mjs'));
+    const file=HOST_FILE();
+    s.defaultHost=fs.existsSync(file)?file:'';
+  }catch{s.defaultHost='';}
+  return !!s.defaultHost;
 }
 async function inspectMedia(s,which){
   if(which==='export' && !s.lastExport)throw Error('Export an MP4 first to review the finished footage.');
@@ -157,7 +174,7 @@ http.createServer(async(req,res)=>{
             return reply(200,info);
           }
           if(s.files[role]) fs.rmSync(s.files[role],{force:true});
-          if(role==='source'){resetAnalysis(s);s.library.set('base',{file:dest,info});s.media=info;}
+          if(role==='source'){info.hasDefaultHost=await defaultHost(s);resetAnalysis(s);s.library.set('base',{file:dest,info});s.media=info;}
           s.files[role]=dest;s.state='idle';return reply(200,info);
         }catch(e){fs.rmSync(dest,{force:true});throw e;}
       }
@@ -176,7 +193,7 @@ http.createServer(async(req,res)=>{
           const info=JSON.parse((await invocation(s,'info',cfg)).stdout);
           if(info.duration>3600)throw Error('The video exceeds the one-hour import limit.');
           if(s.files.source)fs.rmSync(s.files.source,{force:true});resetAnalysis(s);s.library.set('base',{file:dest,info});s.files.source=dest;s.media=info;s.state='idle';
-          return reply(200,{...info,name:link.name});
+          return reply(200,{...info,hasDefaultHost:await defaultHost(s),name:link.name});
         }catch(e){
           fs.rmSync(dest,{force:true});
           if(s.cancelled)throw Error('Import cancelled.');
@@ -267,27 +284,26 @@ http.createServer(async(req,res)=>{
         }catch(e){if(s.cancelled)throw e;}
         return reply(200,{which,items:items.sort((a,b)=>a.at-b.at),frames:data.frames.length,notes:data.notes,offset:isExport?edit.trimIn:0});
       }
-      if(route==='/post'){
-        const which=s.lastExport?'export':'source',data=await inspectMedia(s,which);
-        const channel=await channelReference(opts.profile,s.abort.signal);
-        const context={topic:String(opts.topic||'').slice(0,250),observations:evidence(data),channelExamples:channel?.videos || []};
-        const draft=JSON.parse((await invocation(s,'post',JSON.stringify(context))).stdout);
-        return reply(200,{...draft,which,channel});
-      }
       if(route==='/review'){
         const data=await inspectMedia(s,'export');
         const response=await fetch('http://127.0.0.1:8899/studio/review',{method:'POST',signal:AbortSignal.any([s.abort.signal,AbortSignal.timeout(80000)]),headers:{'content-type':'application/json','x-studio-request':'1'},body:JSON.stringify({topic:String(opts.topic || '').slice(0,500),hook:String(s.lastExport.edit.hook || '').slice(0,500),banner:String(s.lastExport.edit.banner || '').slice(0,500),seconds:data.media.duration,observations:evidence(data),findings:report(data,s.lastExport.edit,s.lastExport.edit.trimIn,true).slice(0,20).map(({at,title,reason})=>({at,title,reason}))})});
         if(!response.ok)throw Error('HEART review is unavailable. Use the local post draft below.');
         return reply(200,await response.json());
       }
-      if(route==='/suggest') return reply(200,JSON.parse((await invocation(s,route.slice(1),String(opts.topic || '').slice(0,500))).stdout));
-      if(!['/frame','/preview','/export','/mix-check'].includes(route)) return reply(404,{error:'Unknown operation.'});
+      if(route==='/suggest'||route==='/post'){
+        const which=route==='/post'&&s.lastExport?'export':'source';
+        const observed=evidence(await inspectMedia(s,which));
+        const channel=await channelReference(opts.profile,s.abort.signal);
+        const draft=await publishingDraft(observed,async prompt=>JSON.parse((await invocation(s,'publishing',prompt)).stdout),Array.isArray(opts.previous)?opts.previous:[],channel?.videos||[]);
+        return reply(200,{...draft,which,channel});
+      }
+      if(!['/layout-frame','/frame','/preview','/export','/mix-check'].includes(route)) return reply(404,{error:'Unknown operation.'});
       if(Array.isArray(opts.focusOverrides) && opts.focusOverrides.length>focusLimit)throw Error('A project can have at most 48 tracking corrections.');
       const original=route==='/preview' && opts.original===true;
       const edit=original?{...defaults,source:s.files.source}:settings(s,opts),cfg=path.join(s.dir,'edit.json');
       fs.writeFileSync(cfg,JSON.stringify(edit));
       const at=String(Math.max(0,Number(opts.position)||0));
-      if(route==='/frame'){const {stdout}=await invocation(s,'frame',cfg,at);res.writeHead(200,{'content-type':'image/jpeg'});return res.end(stdout);}
+      if(route==='/frame'||route==='/layout-frame'){const {stdout}=await invocation(s,route.slice(1),cfg,at);res.writeHead(200,{'content-type':'image/jpeg'});return res.end(stdout);}
       if(rendering) return reply(409,{error:'Another Studio render is running.'});
       const dest=path.join(s.dir,'result.mp4'),progress=path.join(s.dir,'progress');
       for(const f of [dest,progress]) fs.rmSync(f,{force:true});

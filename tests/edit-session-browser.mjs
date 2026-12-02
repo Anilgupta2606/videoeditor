@@ -28,9 +28,23 @@ try{
  const set=async(id,v)=>evaluate(field(id)+".value="+JSON.stringify(v)+";"+field(id)+".dispatchEvent(new Event('input',{bubbles:true}))");
  const ready=()=>wait("!document.getElementById('controls').disabled");
  const value=id=>evaluate(field(id)+'.value');
- const documentPath=path.join(tmp,'post.md'),markdown='# Exact title\n\nDescription\n\n## Tags\neel, ocean\n';
+ const documentPath=path.join(tmp,'post.md'),markdown='# Exact title\n\nDescription\n\n## Tags\neel, ocean\n\n**Suggested opening hook**\n```\nTwo eel jaws?\n```\n**Suggested on-screen banner**\n```\nWATCH THE JAW\n```\n';
  fs.writeFileSync(documentPath,markdown);
- await upload('source',[source,documentPath]);await ready();assert.equal(await value('postText'),markdown);await upload('host',host);await ready();
+ await upload('source',[source,documentPath]);await ready();assert.equal(await value('postText'),markdown);
+ assert.equal(await value('hook'),'Two eel jaws?');assert.equal(await value('banner'),'WATCH THE JAW');
+ await click('hookEnabled');assert.equal(await value('hook'),'Two eel jaws?');await click('hookEnabled');
+ await evaluate("document.querySelector('nav [data-tool=Titles]').click()");
+ await click('placeHook');await ready();assert.equal(await evaluate(field('titleBox')+'.hidden'),false);
+ async function drag(id,dx,dy){
+   const {x,y}=await evaluate("(()=>{const r="+field(id)+".getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
+   await call('Input.dispatchMouseEvent',{type:'mouseMoved',x,y});
+   await call('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1});
+   await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:x+dx,y:y+dy,buttons:1});
+   await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:x+dx,y:y+dy,button:'left',clickCount:1});
+ }
+ await drag('layoutText',15,30);assert.ok(Number(await value('hookY'))>.12);
+ await drag('sizeTitle',15,0);assert.ok(Number(await value('hookScale'))>1);
+ await upload('host',host);await ready();
  await set('watermark','Anime');await set('hook','First video');await set('topic','First topic');
  await set('subscribeStyle','both');await click('saveBrand');await ready();
  assert.ok(await evaluate("document.querySelector('#overlayTracks').textContent.includes('Closing badge')"));
@@ -86,6 +100,14 @@ try{
  assert.match(await evaluate(field('missingMedia')+'.textContent'),/cutaway/);
  await upload('relinkCut',blue);await ready();
  assert.equal(await shotCount(),count);assert.equal(await evaluate(field('cueText')+'.value'),'A new opening');
+ const documented=path.join(tmp,'unlabelled.mp4');
+ execFileSync(ff,['-v','error','-f','lavfi','-i','color=black:s=640x360:r=10:d=3','-vf',"drawtext=fontfile='/System/Library/Fonts/Supplemental/Arial Bold.ttf':text='Anglerfish use a glowing lure':fontcolor=white:fontsize=32:x=40:y=160",'-c:v','libx264',documented]);
+ await upload('source',documented);await ready();
+ assert.match(await value('postText'),/anglerfish|glowing lure/i);
+ assert.ok((await value('hook')).length && (await value('banner')).length);
+ assert.ok(await evaluate("document.querySelectorAll('#titleChoices button').length>=2"));
+ assert.equal(await evaluate("Object.entries(localStorage).some(([k,v])=>k.includes('unlabelled.mp4') && v.includes('### YouTube Shorts'))"),false);
+ console.log('Verified sidecar and footage-only imports, editable title choices, preview placement, resizing, and in-memory publishing draft.');
  console.log('Verified split, undo/redo, speed, zoom, cutaway import, reorder, cold open, edited bilingual cues, layer timing, mix meters, export and autosave relink.');
  console.log('Passed channel switching, presets, previous branding, legacy restore, frame comparison, timeline preview and export.');ws.close();
 }finally{chrome.kill();await new Promise(ok=>chrome.once('exit',ok));fs.rmSync(tmp,{recursive:true,force:true,maxRetries:3});}

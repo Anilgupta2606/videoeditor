@@ -6,6 +6,21 @@ private func box(_ rect:CGRect) -> [String:Double] {
     ["x":rect.minX,"y":1-rect.maxY,"w":rect.width,"h":rect.height]
 }
 
+private func hasVisibleDetail(_ image: CGImage) -> Bool {
+    guard let context=CGContext(data:nil,width:32,height:32,bitsPerComponent:8,bytesPerRow:128,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue),
+          let data=context.data else {return true}
+    context.draw(image,in:CGRect(x:0,y:0,width:32,height:32))
+    let rgb=data.assumingMemoryBound(to:UInt8.self)
+    for c in 0..<3 {
+        var low=255,high=0
+        for i in 0..<1024 {
+            let v=Int(rgb[4*i+c]);low=min(low,v);high=max(high,v)
+        }
+        if high-low>6 {return true}
+    }
+    return false
+}
+
 // Coordinates are normalized to the displayed source with its origin at the top left.
 func visualSamples(file:String,times:[Double]) throws -> Data {
     var edit=Edit()
@@ -17,6 +32,7 @@ func visualSamples(file:String,times:[Double]) throws -> Data {
             guard let jpeg=try? Renderer.sourceFrame(edit,media,time),
                   let source=CGImageSourceCreateWithData(jpeg as CFData,nil),
                   let image=CGImageSourceCreateImageAtIndex(source,0,nil) else {return}
+            if !hasVisibleDetail(image){samples.append(["at":time,"faces":[],"labels":[],"text":[]]);return}
             let handler=VNImageRequestHandler(cgImage:image)
             let faces=VNDetectFaceRectanglesRequest(), text=VNRecognizeTextRequest()
             let attention=VNGenerateAttentionBasedSaliencyImageRequest(), classes=VNClassifyImageRequest()

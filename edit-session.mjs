@@ -5,6 +5,7 @@ const defaults={
   trimIn:0,trimOut:0,hookSeconds:3,removalStart:0,removalEnd:0,musicVolume:.35,position:0,
   mute:false,replaceMusic:false,sharpen:false,aiFill:false,captions:false,muteVoice:false,
   smartCrop:false,duckMusic:false,bannerLow:false,watermarkOpacity:.32,removalEnabled:false,
+  useDefaultHost:false,hookEnabled:true,bannerEnabled:true,hookScale:1,bannerScale:1,hookX:-1,hookY:-1,bannerX:-1,bannerY:-1,
   postText:'',topic:'',profile:'',market:'us'
 };
 export function restoreEdit(saved={}){
@@ -13,7 +14,7 @@ export function restoreEdit(saved={}){
   return edit;
 }
 export function brandSettings(edit){
-  const keys=['watermark','watermarkOpacity','hostSide','captions','captionEngine','captionPreset','captionPosition','bannerLow','subscribeStyle'];
+  const keys=['useDefaultHost','watermark','watermarkOpacity','hostSide','captions','captionEngine','captionPreset','captionPosition','bannerLow','subscribeStyle'];
   return Object.fromEntries(keys.map(key=>[key,edit[key]]));
 }
 export function withinTrim(at,start,end){return Number.isFinite(at) && at>=start && at+.35<=end;}
@@ -29,9 +30,9 @@ export function overlaySpans(edit,duration){
     from=Math.max(start,from);to=Math.min(end,to);
     if(to>from)rows.push({label,start:from,end:to});
   }
-  const handoff=start+(edit.hook.trim()?edit.hookSeconds:0);
-  if(edit.hook.trim())add('Hook',start,handoff);
-  if(edit.banner.trim())add('Banner',handoff,end);
+  const handoff=start+((edit.hookEnabled!==false && edit.hook.trim())?edit.hookSeconds:0);
+  if((edit.hookEnabled!==false && edit.hook.trim()))add('Hook',start,handoff);
+  if(edit.bannerEnabled!==false && edit.banner.trim())add('Banner',handoff,end);
   if(['brandvideo','both','sticker'].includes(edit.subscribeStyle) && length>=9){
     const at=start+Math.round(100*(length>90?Math.max(30,Math.min(length*.3,length-20)):Math.max(3,Math.min(length*.62,length-4.7))))/100;
     add('Subscribe sticker',at,at+(length>90?3.5:2.8)+.4);
