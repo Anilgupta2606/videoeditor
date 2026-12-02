@@ -1,4 +1,5 @@
-import {analyze,report,evidence,speechWindows} from './bridge/footage.mjs';
+import {withinTrim,focusLimit} from './edit-session.mjs';
+import {analyze,report,evidence,speechWindows,openingSuggestions} from './bridge/footage.mjs';
 import {prepareAudio,chart} from './bridge/audio.mjs';
 import {importLink} from './import-link.mjs';
 import http from 'node:http';
@@ -17,8 +18,8 @@ const root=path.dirname(fileURLToPath(import.meta.url));
 const worker=path.join(root,'.build/StudioWorker.app/Contents/MacOS/StudioWorker');
 const port=8937, local='http://127.0.0.1:'+port;
 const allowed=new Set([local,'https://anilgupta2606.github.io']);
-const assets={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/studio.css':'studio.css'};
-const types={html:'text/html',css:'text/css',js:'text/javascript'};
+const assets={'/':'index.html','/index.html':'index.html','/edit-session.mjs':'edit-session.mjs','/app.js':'app.js','/studio.css':'studio.css'};
+const types={html:'text/html',css:'text/css',js:'text/javascript',mjs:'text/javascript'};
 const base=fs.mkdtempSync(path.join(os.tmpdir(),'heart-web-studio-'));
 const sessions=new Map();
 let rendering=false;
@@ -68,7 +69,15 @@ async function channelReference(profile,signal){
   }catch(e){if(signal.aborted)throw e;}
   return {videos:[],note:'Channel comparison unavailable.'};
 }
+function clearAssets(s){
+  for(const role of ['host','music']){
+    if(s.files[role])fs.rmSync(s.files[role],{force:true});
+    delete s.files[role];
+  }
+}
 function resetAnalysis(s){
+  clearAssets(s);
+  if(s.files.source)fs.rmSync(s.files.source+'.audio',{recursive:true,force:true});
   if(s.lastExport)fs.rmSync(s.lastExport.file,{force:true});
   s.lastExport=null;s.analyses={};
 }
@@ -161,6 +170,10 @@ http.createServer(async(req,res)=>{
         }
         finally{s.process=null;}
       }
+      if(route==='/clear-assets'){
+        clearAssets(s);
+        return reply(200,{});
+      }
       if(route==='/clear' && ['host','music'].includes(opts.role)){if(s.files[opts.role])fs.rmSync(s.files[opts.role],{force:true});delete s.files[opts.role];return reply(200,{});}
       if(route==='/music-pick'){
         const {songs,date}=await chart(opts.country,s.abort.signal);
@@ -179,16 +192,12 @@ http.createServer(async(req,res)=>{
         const edit=isExport?s.lastExport.edit:{...settings(s,opts),captions:opts.captions,captionPosition:opts.captionPosition};
         const items=report(data,edit,isExport?edit.trimIn:0,isExport);
         try{
-          const observed=evidence(data);
+          const start=isExport?0:edit.trimIn,end=isExport?data.media.duration:Math.min(edit.trimOut||data.media.duration,data.media.duration);
+          const inside=row=>withinTrim(row.at,start,end);
+          const observed=evidence({...data,frames:data.frames.filter(inside),transcript:data.transcript.filter(inside)});
           if(observed.visuals.length || observed.speech.length){
             const ai=JSON.parse((await invocation(s,'opening',JSON.stringify({observed,hook:edit.hook,banner:edit.banner}))).stdout);
-            const times=[...observed.visuals,...observed.speech].map(o=>o.at);
-            for(const [field,title] of [['opening','Suggested hook'],['payoff','Possible payoff']]){
-              if(!ai[field]?.trim() || !times.includes(Number(ai[field])))continue;
-              const at=Number(ai[field]);
-              if(at+0.35>data.media.duration || (field==='opening' && !ai.hook?.trim()) || (field==='payoff' && at<=Number(ai.opening)))continue;
-              items.push({at,title,reason:field==='opening'?ai.reason:'Check whether this moment delivers the hook.',changes:field==='opening'?{trimIn:at+(isExport?edit.trimIn:0),hook:ai.hook}:undefined});
-            }
+            items.push(...openingSuggestions(ai,observed,start,end,isExport?edit.trimIn:0));
           }
         }catch(e){if(s.cancelled)throw e;}
         return reply(200,{which,items:items.sort((a,b)=>a.at-b.at),frames:data.frames.length,notes:data.notes,offset:isExport?edit.trimIn:0});
@@ -208,7 +217,9 @@ http.createServer(async(req,res)=>{
       }
       if(route==='/suggest') return reply(200,JSON.parse((await invocation(s,route.slice(1),String(opts.topic || '').slice(0,500))).stdout));
       if(!['/frame','/preview','/export'].includes(route)) return reply(404,{error:'Unknown operation.'});
-      const edit=settings(s,opts),cfg=path.join(s.dir,'edit.json');
+      if(Array.isArray(opts.focusOverrides) && opts.focusOverrides.length>focusLimit)throw Error('A project can have at most 48 tracking corrections.');
+      const original=route==='/preview' && opts.original===true;
+      const edit=original?{...defaults,source:s.files.source}:settings(s,opts),cfg=path.join(s.dir,'edit.json');
       fs.writeFileSync(cfg,JSON.stringify(edit));
       const at=String(Math.max(0,Number(opts.position)||0));
       if(route==='/frame'){const {stdout}=await invocation(s,'frame',cfg,at);res.writeHead(200,{'content-type':'image/jpeg'});return res.end(stdout);}
@@ -224,7 +235,7 @@ http.createServer(async(req,res)=>{
           const data=await inspectMedia(s,'source');
           if(track){
             edit.focusPoints=data.frames.filter(f=>f.subject).map(f=>({at:f.at,x:f.subject.x+f.subject.w/2,y:f.subject.y+f.subject.h/2}));
-            for(const p of (Array.isArray(opts.focusOverrides)?opts.focusOverrides:[]).slice(0,48)){
+            for(const p of (Array.isArray(opts.focusOverrides)?opts.focusOverrides:[])){
               if(![p?.at,p?.x,p?.y].every(Number.isFinite) || p.at<0 || p.at>s.media.duration || p.x<0 || p.x>1 || p.y<0 || p.y>1)continue;
               edit.focusPoints=edit.focusPoints.filter(q=>Math.abs(q.at-p.at)>.15);
               edit.focusPoints.push({at:p.at,x:p.x,y:p.y});
@@ -237,7 +248,7 @@ http.createServer(async(req,res)=>{
             if(!edit.speechSpans.length)throw Error('No transcribed speech found for ducking. Clear music ducking to render at a fixed level.');
           }
         }
-        await prepareAudio(root,s,edit,opts,progress);
+        if(!original)await prepareAudio(root,s,edit,opts,progress);
         fs.writeFileSync(cfg,JSON.stringify(edit));
         fs.writeFileSync(progress,'Rendering edited video…');
         await invocation(s,route.slice(1),cfg,at,dest,progress);

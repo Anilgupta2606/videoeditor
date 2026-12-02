@@ -47,3 +47,11 @@ In **YouTube**, choose footage alone or add examples from the Anime or Mystery c
 ### Like and subscribe
 
 In **Brand → Like and subscribe**, choose **Brandvideo** for the animated red sticker and closing badge, or **Copyshort** for the closing badge alone. Use **Preview like and subscribe** to jump to the first effect. Both styles place the closing badge low on the frame during the final 1.8 seconds. The closing badge requires a trimmed length of at least 6 seconds and the red sticker requires 9 seconds. Choose **Off** to export without adding an overlay.
+
+### Switching channels and comparing edits
+
+A successful source import starts a fresh edit and detaches the host and music. In **Brand**, save or apply separate Anime and Mystery presets in this browser. A preset includes the host, watermark, caption styling, banner placement and subscribe style. **Reuse previous branding** carries just those settings to the next video. Applying a channel preset also selects its publishing reference. Loading a web project restores saved settings over the version defaults. Reattach its host and music as needed.
+
+Click a labeled timeline span to play the edit from that overlay’s start. **Compare at playhead** prepares a paused edited preview, then lets you switch between the source and edited frames at that point. The playhead is clamped to the trimmed interval for comparison. Source findings play original footage and audio. Up to 48 manual tracking corrections are supported per project.
+
+Run the bridge tests with `node --test bridge/*.test.mjs`. With the updated local bridge running and Chrome installed, run `node tests/edit-session-browser.mjs` for the editing-session regression checks using generated footage.

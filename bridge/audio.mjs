@@ -32,7 +32,7 @@ export async function prepareAudio(root,s,edit,opts,progress){
     let heart;
     const modulePath=path.join(process.env.HEART_AI_DIR || path.join(os.homedir(),'AI'),'cli/reel.mjs');
     if(opts.captionEngine!=='simple' && fs.existsSync(modulePath))heart=await import(pathToFileURL(modulePath).href).catch(()=>null);
-    if(heart){
+    if(heart)try{
       let timed=[];
       const cache=path.join(dir,'timed-words.json');
       if(fs.existsSync(cache))timed=JSON.parse(fs.readFileSync(cache,'utf8'));
@@ -68,6 +68,9 @@ export async function prepareAudio(root,s,edit,opts,progress){
         fs.writeFileSync(edit.captionFile,heart.assFile(heart.cuesFromTimed(timed),'Kohinoor Devanagari',{preset,pos},canvas));
         s.captionSource='HEART '+preset+' captions';
       }
+    }catch(error){
+      if(s.cancelled || s.abort?.signal.aborted)throw error;
+      delete edit.captionFile;
     }
     if(!edit.captionFile){
       s.captionSource='Studio plain captions';

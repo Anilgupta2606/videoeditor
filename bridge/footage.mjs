@@ -1,3 +1,4 @@
+import {withinTrim} from '../edit-session.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {task} from './audio.mjs';
@@ -66,7 +67,8 @@ export function report(data,edit={},offset=0,output=false){
   if(seen)add(seen.at,'First recognized visual',seen.labels.join(', ') || 'A face is visible in this sample.');
   for(const at of cuts.slice(0,20))add(at,'Scene change','Picture content changed between adjacent samples.');
   for(const q of quiet.slice(0,8)){
-    const change=q.at<.1 && q.end<media.duration-.35?{trimIn:round(offset+q.end)}:undefined;
+    const trimStart=output?0:Number(edit.trimIn||0),trimEnd=output?media.duration:Math.min(edit.trimOut||media.duration,media.duration);
+    const change=q.at<=trimStart+.1 && q.end>trimStart && q.end<trimEnd-.35?{trimIn:round(offset+q.end)}:undefined;
     add(q.at,'Quiet interval',round(q.end-q.at)+' seconds below −40 dB. Listen before trimming.',change);
   }
   for(const at of peaks.slice(0,4))add(at,'Peak near full scale','Audio reached −0.15 dBFS or higher. Listen for distortion.');
@@ -107,4 +109,17 @@ export function report(data,edit={},offset=0,output=false){
 export function evidence(data){
   const sample=(rows,n)=>rows.length<=n?rows:Array.from({length:n},(_,i)=>rows[Math.round(i*(rows.length-1)/(n-1))]);
   return {duration:round(data.media.duration),visuals:sample(data.frames.map(f=>({at:f.at,labels:f.labels,text:f.text.map(t=>t.value).join(' ').slice(0,110)})).filter(f=>f.labels.length||f.text),18),speech:sample(data.transcript,32).map(c=>({at:c.at,text:c.text.slice(0,130)}))};
+}
+
+export function openingSuggestions(ai,observed,start,end,offset){
+  const times=new Set([...observed.visuals,...observed.speech].map(row=>row.at));
+  const confirmed=value=>{
+    if(typeof value!=='string' || !value.trim())return null;
+    const at=Number(value);
+    return times.has(at) && withinTrim(at,start,end)?at:null;
+  };
+  const opening=confirmed(ai.opening),payoff=confirmed(ai.payoff),items=[];
+  if(opening!==null && ai.hook?.trim())items.push({at:opening,title:'Suggested hook',reason:ai.reason,changes:{trimIn:opening+offset,hook:ai.hook}});
+  if(payoff!==null && opening!==null && payoff>opening)items.push({at:payoff,title:'Possible payoff',reason:'Check whether this moment delivers the hook.'});
+  return items;
 }
