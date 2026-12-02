@@ -55,3 +55,17 @@ A successful source import starts a fresh edit and detaches the host and music. 
 Click a labeled timeline span to play the edit from that overlay’s start. **Compare at playhead** prepares a paused edited preview, then lets you switch between the source and edited frames at that point. The playhead is clamped to the trimmed interval for comparison. Source findings play original footage and audio. Up to 48 manual tracking corrections are supported per project.
 
 Run the bridge tests with `node --test bridge/*.test.mjs`. With the updated local bridge running and Chrome installed, run `node tests/edit-session-browser.mjs` for the editing-session regression checks using generated footage.
+
+## Sequence editing
+
+Split at the playhead, drag numbered shots to reorder, delete sections, or import another video. Insert the new clip after a shot or cover its picture while retaining the original sound. **Use as cold open** moves the selected moment to the front. Sequence controls include speed, two-point zoom, per-shot exposure, temperature, saturation, grade strength, independent source/music gain and fades. Apple Intelligence can suggest a grade from sampled measurements. Compare at the playhead to inspect the result. The first clip sets the sequence canvas and cadence.
+
+**Transcript** lets you transcribe a source, correct and retime cues, add a second language, apply a channel spelling dictionary, split or remove captions, export SRT, remove a spoken section, move it to the opening, or shorten a pause. **Layers** provides timing handles and placement. **Sound** measures source, dialogue, music and the export mix, including a draft mix before export.
+
+Use Undo/Redo for up to 40 editing states. Save A/B opening versions under Sequence. Import the same primary file to recover a browser autosave, then relink any requested media. Version 2 project files keep edit settings, publishing text and media references. Cached low-resolution previews speed up repeated playback. Export uses the full render settings.
+
+## Import publishing details
+
+**Import video** accepts a video and its Markdown document together. For a video selected alone, Studio checks Downloads and HEART video project folders under Movies/AI Videos. It verifies video contents before loading the accompanying post.md. If matches disagree or the file is elsewhere, select the document in **YouTube → Open accompanying post.md**. All Markdown sections are retained in the editable publishing field. Use **Copy all post details** or **Save post.md**.
+
+Under **Brand → Like and subscribe**, choose the sticker alone (9 seconds minimum), the closing badge alone (6 seconds minimum), or **Both**. Both uses one sticker and one closing badge on eligible clips. On 6–9 second clips only the badge fits. Timing uses the trimmed length.

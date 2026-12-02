@@ -1,6 +1,9 @@
+import {accompanyingPost} from './bridge/post-file.mjs';
+import {conform,soundMetrics,shotGrade} from './bridge/sequence.mjs';
+import {srt} from './sequence.mjs';
 import {withinTrim,focusLimit} from './edit-session.mjs';
-import {analyze,report,evidence,speechWindows,openingSuggestions} from './bridge/footage.mjs';
-import {prepareAudio,chart} from './bridge/audio.mjs';
+import {analyze,report,evidence,speechWindows,openingSuggestions,transcriptFor} from './bridge/footage.mjs';
+import {prepareAudio,chart,correctedCaptions} from './bridge/audio.mjs';
 import {importLink} from './import-link.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -19,12 +22,13 @@ const worker=path.join(root,'.build/StudioWorker.app/Contents/MacOS/StudioWorker
 const port=8937, local='http://127.0.0.1:'+port;
 const allowed=new Set([local,'https://anilgupta2606.github.io']);
 const assets={'/':'index.html','/index.html':'index.html','/edit-session.mjs':'edit-session.mjs','/app.js':'app.js','/studio.css':'studio.css'};
+for(const name of ['sequence','cut-room'])assets['/'+name+'.mjs']=name+'.mjs';
 const types={html:'text/html',css:'text/css',js:'text/javascript',mjs:'text/javascript'};
 const base=fs.mkdtempSync(path.join(os.tmpdir(),'heart-web-studio-'));
 const sessions=new Map();
 let rendering=false;
 const defaults={subscribeStyle:"off",smartCrop:false,duckMusic:false,hostSide:'left',bannerLow:false,source:'',host:'',music:'',hook:'',banner:'',watermark:'',hookSeconds:3,trimIn:0,trimOut:0,musicVolume:.35,mute:false,replaceMusic:false,sharpen:false,grade:'Original',framing:'Original',resolution:'Source',removalStart:0,removalEnd:0,removalEnabled:false,watermarkOpacity:.32};
-const roles={source:['mp4','mov','m4v','mkv','webm'],host:['png','jpg','jpeg','webp','mp4','mov'],music:['wav','mp3','m4a','aac','flac','ogg']};
+const roles={cutaway:['mp4','mov','m4v','mkv','webm'],source:['mp4','mov','m4v','mkv','webm'],host:['png','jpg','jpeg','webp','mp4','mov'],music:['wav','mp3','m4a','aac','flac','ogg']};
 const mime='application/json';
 const invocation=(s,...args)=>{const pending=run(worker,args,{encoding:'buffer',maxBuffer:16*1024*1024,env:{...process.env,STUDIO_WEB:'1'}});
   s.process=pending.child;
@@ -32,7 +36,7 @@ const invocation=(s,...args)=>{const pending=run(worker,args,{encoding:'buffer',
 };
 async function json(req){
   let text='';
-  for await(const chunk of req){text+=chunk;if(text.length>24000) throw Error('Settings too large.');}
+  for await(const chunk of req){text+=chunk;if(text.length>2000000) throw Error('Settings too large.');}
   return JSON.parse(text || '{}');
 }
 function settings(s,opts){
@@ -76,6 +80,8 @@ function clearAssets(s){
   }
 }
 function resetAnalysis(s){
+  for(const item of s.library?.values()||[])fs.rmSync(item.file,{force:true});
+  fs.rmSync(path.join(s.dir,'shot-cache'),{recursive:true,force:true});s.library=new Map();s.sequenceKey=null;
   clearAssets(s);
   if(s.files.source)fs.rmSync(s.files.source+'.audio',{recursive:true,force:true});
   if(s.lastExport)fs.rmSync(s.lastExport.file,{force:true});
@@ -110,7 +116,7 @@ http.createServer(async(req,res)=>{
     const s=sessions.get(req.headers['x-studio-session']);
     if(!s) return reply(401,{error:'Session expired. Reload and choose your files again.'});
     s.used=Date.now();
-    if(req.method==='GET' && route==='/status') return reply(200,{state:s.state || 'idle',captionSource:s.captionSource,message:s.error || (fs.existsSync(path.join(s.dir,'progress'))?fs.readFileSync(path.join(s.dir,'progress'),'utf8'):'Rendering on your Mac…')});
+    if(req.method==='GET' && route==='/status') return reply(200,{state:s.state || 'idle',captionSource:s.captionSource,meter:s.mixMeter,message:s.error || (fs.existsSync(path.join(s.dir,'progress'))?fs.readFileSync(path.join(s.dir,'progress'),'utf8'):'Rendering on your Mac…')});
     if(req.method==='GET' && route==='/result' && s.state==='done'){
       const result=path.join(s.dir,'result.mp4');
       res.writeHead(200,{'content-type':'video/mp4','content-length':fs.statSync(result).size});
@@ -134,13 +140,24 @@ http.createServer(async(req,res)=>{
           await pipeline(req,new Transform({transform(chunk,enc,cb){size+=chunk.length;cb(size>4*1024**3?Error('Maximum file size is 4 GB.'):null,chunk);}}),fs.createWriteStream(dest,{flags:'wx'}),{signal:s.abort.signal});
           const draft={...defaults,source:dest};
           let info={};
-          if(role==='source'){
+          if(role==='source'||role==='cutaway'){
             const cfg=path.join(s.dir,'probe.json');fs.writeFileSync(cfg,JSON.stringify(draft));
             info=JSON.parse((await invocation(s,'info',cfg)).stdout);
           }
+          if(role==='source' && url.searchParams.has('name')){
+            try{info.post=await accompanyingPost(dest,url.searchParams.get('name'),path.join(os.homedir(),'Movies','AI Videos'),path.join(os.homedir(),'Downloads'),s.abort.signal);}
+            catch(e){if(s.cancelled)throw e;}
+          }
           if(s.cancelled)throw Error('Import cancelled.');
+          if(role==='cutaway'){
+            const key=url.searchParams.get('key');
+            if(!s.library||!/^clip-[a-zA-Z0-9-]{1,80}$/.test(key||''))throw Error('Invalid media reference.');
+            const old=s.library.get(key);s.library.set(key,{file:dest,info});
+            if(old)fs.rmSync(old.file,{force:true});
+            return reply(200,info);
+          }
           if(s.files[role]) fs.rmSync(s.files[role],{force:true});
-          if(role==='source'){resetAnalysis(s);s.media=info;}
+          if(role==='source'){resetAnalysis(s);s.library.set('base',{file:dest,info});s.media=info;}
           s.files[role]=dest;s.state='idle';return reply(200,info);
         }catch(e){fs.rmSync(dest,{force:true});throw e;}
       }
@@ -158,7 +175,7 @@ http.createServer(async(req,res)=>{
           const cfg=path.join(s.dir,'probe.json');fs.writeFileSync(cfg,JSON.stringify({...defaults,source:dest}));
           const info=JSON.parse((await invocation(s,'info',cfg)).stdout);
           if(info.duration>3600)throw Error('The video exceeds the one-hour import limit.');
-          if(s.files.source)fs.rmSync(s.files.source,{force:true});resetAnalysis(s);s.files.source=dest;s.media=info;s.state='idle';
+          if(s.files.source)fs.rmSync(s.files.source,{force:true});resetAnalysis(s);s.library.set('base',{file:dest,info});s.files.source=dest;s.media=info;s.state='idle';
           return reply(200,{...info,name:link.name});
         }catch(e){
           fs.rmSync(dest,{force:true});
@@ -169,6 +186,54 @@ http.createServer(async(req,res)=>{
           throw Error(detail.slice(-300));
         }
         finally{s.process=null;}
+      }
+      if(route==='/compose'){
+        const info=await conform(s,opts.shots,async source=>{
+          const cfg=path.join(s.dir,'sequence-probe.json');fs.writeFileSync(cfg,JSON.stringify({...defaults,source}));
+          return JSON.parse((await invocation(s,'info',cfg)).stdout);
+        });
+        return reply(200,info);
+      }
+      if(route==='/raw-frame'){
+        const item=s.library?.get(opts.asset);if(!item||!Number.isFinite(opts.sourceTime))throw Error('Unknown source frame.');
+        const cfg=path.join(s.dir,'raw-frame.json');fs.writeFileSync(cfg,JSON.stringify({...defaults,source:item.file}));
+        const {stdout}=await invocation(s,'frame',cfg,String(Math.max(0,opts.sourceTime)));
+        res.writeHead(200,{'content-type':'image/jpeg'});return res.end(stdout);
+      }
+      if(route==='/transcript'||route==='/shot-grade'){
+        const item=s.library?.get(opts.asset);
+        if(!item)throw Error('Relink the media first.');
+        if(route==='/shot-grade'){
+          const measured=await shotGrade(s,item.file,opts.at);
+          try{
+            const ai=JSON.parse((await invocation(s,'shot-grade',JSON.stringify(measured))).stdout);
+            const bounds={exposure:[-1,1],temperature:[-.4,.4],saturation:[.75,1.25],strength:[0,1]};
+            for(const [field,[min,max]] of Object.entries(bounds)){
+              const value=Number(ai[field]);if(!String(ai[field]??'').trim()||!Number.isFinite(value)||value<min||value>max)throw Error('Invalid suggestion');
+              ai[field]=value;
+            }
+            return reply(200,{...ai,reason:'On-device suggestion: '+String(ai.reason).slice(0,300)});
+          }catch(e){if(s.cancelled)throw e;return reply(200,measured);}
+        }
+        if(!item.transcript)item.transcript=await transcriptFor(root,s,item);
+        return reply(200,item.transcript);
+      }
+      if(route==='/translate-cue'){
+        const text=String(opts.text||'').slice(0,1000),language=String(opts.language||'').slice(0,60);
+        if(!text||!language)throw Error('Enter caption text and a target language.');
+        const r=await invocation(s,'translation',JSON.stringify({language,text}));
+        return reply(200,JSON.parse(r.stdout));
+      }
+      if(route==='/levels'){
+        const file=opts.track==='mix'?s.lastExport?.file:opts.track==='music'?s.files.music:s.files.source;
+        if(opts.track==='voice'){
+          if(!s.media?.audio)throw Error('This sequence has no audio.');
+          const e=settings(s,{}),progress=path.join(s.dir,'progress');
+          await prepareAudio(root,s,e,{muteVoice:true},progress);
+          return reply(200,await soundMetrics(s,e.source,e.instrumentalFile));
+        }
+        if(!file)throw Error(opts.track==='mix'?'Export a mix to measure it.':'Choose a track first.');
+        return reply(200,await soundMetrics(s,file));
       }
       if(route==='/clear-assets'){
         clearAssets(s);
@@ -216,7 +281,7 @@ http.createServer(async(req,res)=>{
         return reply(200,await response.json());
       }
       if(route==='/suggest') return reply(200,JSON.parse((await invocation(s,route.slice(1),String(opts.topic || '').slice(0,500))).stdout));
-      if(!['/frame','/preview','/export'].includes(route)) return reply(404,{error:'Unknown operation.'});
+      if(!['/frame','/preview','/export','/mix-check'].includes(route)) return reply(404,{error:'Unknown operation.'});
       if(Array.isArray(opts.focusOverrides) && opts.focusOverrides.length>focusLimit)throw Error('A project can have at most 48 tracking corrections.');
       const original=route==='/preview' && opts.original===true;
       const edit=original?{...defaults,source:s.files.source}:settings(s,opts),cfg=path.join(s.dir,'edit.json');
@@ -226,7 +291,7 @@ http.createServer(async(req,res)=>{
       if(rendering) return reply(409,{error:'Another Studio render is running.'});
       const dest=path.join(s.dir,'result.mp4'),progress=path.join(s.dir,'progress');
       for(const f of [dest,progress]) fs.rmSync(f,{force:true});
-      s.captionSource='';rendering=true;background=true;s.state='running';s.error='';
+      s.mixMeter=null;s.captionSource='';rendering=true;background=true;s.state='running';s.error='';
       (async()=>{
         const track=edit.smartCrop && !edit.crop && edit.framing==='9:16 fill';
         const duck=edit.duckMusic && edit.music && !edit.mute && !edit.replaceMusic && !opts.muteVoice;
@@ -248,10 +313,29 @@ http.createServer(async(req,res)=>{
             if(!edit.speechSpans.length)throw Error('No transcribed speech found for ducking. Clear music ducking to render at a fixed level.');
           }
         }
-        if(!original)await prepareAudio(root,s,edit,opts,progress);
+        if(!original){
+          const custom=opts.captions && Array.isArray(opts.editedCues);
+          await prepareAudio(root,s,edit,custom?{...opts,captions:false}:opts,progress);
+          if(custom && opts.editedCues.length){
+            const cues=opts.editedCues.filter(c=>Number.isFinite(c?.at)&&Number.isFinite(c?.end)&&typeof c.text==='string'&&c.text.trim()&&c.end>c.at).sort((a,b)=>a.at-b.at);
+            const contents=srt(cues);
+            if(contents){edit.captionFile=await correctedCaptions(s.dir,cues,opts,edit,s.media,contents);s.captionSource='Edited captions';}
+          }
+          edit.captionPlacement=['low','middle','high'].includes(opts.captionPosition)?opts.captionPosition:'low';
+          const ranges=opts.layers||{};
+          edit.layers={};
+          for(const key of ['hook','banner','watermark','host','sticker','badge']){
+            const r=ranges[key];
+            if(r && [r.start,r.end,r.x,r.y].every(Number.isFinite) && r.start>=0 && r.end>r.start && r.x>=0 && r.x<=1 && r.y>=0 && r.y<=1)edit.layers[key]=r;
+          }
+          const automation=opts.musicAutomation;
+          if(Array.isArray(automation))edit.musicAutomation=automation.slice(0,200).filter(r=>[r.start,r.end,r.gain,r.fadeIn,r.fadeOut].every(Number.isFinite)&&r.start>=0&&r.end>r.start&&r.gain>=0&&r.gain<=2&&r.fadeIn>=0&&r.fadeOut>=0);
+        }
+        edit.proxy=route==='/preview'&&opts.proxy===true;
         fs.writeFileSync(cfg,JSON.stringify(edit));
         fs.writeFileSync(progress,'Rendering edited video…');
-        await invocation(s,route.slice(1),cfg,at,dest,progress);
+        await invocation(s,route==='/mix-check'?'export':route.slice(1),cfg,at,dest,progress);
+        if(route==='/mix-check')s.mixMeter=await soundMetrics(s,dest);
         if(route==='/export' && !s.cancelled){
           const probe=path.join(s.dir,'export-probe.json');
           fs.writeFileSync(probe,JSON.stringify({...defaults,source:dest}));

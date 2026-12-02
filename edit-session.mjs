@@ -5,7 +5,7 @@ const defaults={
   trimIn:0,trimOut:0,hookSeconds:3,removalStart:0,removalEnd:0,musicVolume:.35,position:0,
   mute:false,replaceMusic:false,sharpen:false,aiFill:false,captions:false,muteVoice:false,
   smartCrop:false,duckMusic:false,bannerLow:false,watermarkOpacity:.32,removalEnabled:false,
-  topic:'',profile:'',market:'us'
+  postText:'',topic:'',profile:'',market:'us'
 };
 export function restoreEdit(saved={}){
   const edit={...defaults};
@@ -32,11 +32,11 @@ export function overlaySpans(edit,duration){
   const handoff=start+(edit.hook.trim()?edit.hookSeconds:0);
   if(edit.hook.trim())add('Hook',start,handoff);
   if(edit.banner.trim())add('Banner',handoff,end);
-  if(edit.subscribeStyle==='brandvideo' && length>=9){
+  if(['brandvideo','both','sticker'].includes(edit.subscribeStyle) && length>=9){
     const at=start+Math.round(100*(length>90?Math.max(30,Math.min(length*.3,length-20)):Math.max(3,Math.min(length*.62,length-4.7))))/100;
     add('Subscribe sticker',at,at+(length>90?3.5:2.8)+.4);
   }
-  if(edit.subscribeStyle!=='off' && length>=6)add('Closing badge',end-1.8,end);
+  if(['brandvideo','both','copyshort'].includes(edit.subscribeStyle) && length>=6)add('Closing badge',end-1.8,end);
   if(edit.removalEnabled && edit.removal)add('Watermark removal',edit.removalStart,edit.removalEnd||duration);
   return rows;
 }

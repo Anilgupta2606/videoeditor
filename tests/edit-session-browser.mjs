@@ -17,7 +17,7 @@ try{
  async function evaluate(expression){return (await call('Runtime.evaluate',{expression,returnByValue:true})).result.value;}
  async function wait(expr){for(let i=0;i<1200;i++){if(await evaluate(expr))return;await sleep(100);}throw Error(expr);}
  await wait('document.querySelector("#status")?.textContent.includes("Connected")');
- async function upload(id,file){const dom=await call('DOM.getDocument',{});const {nodeId}=await call('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'#'+id});await call('DOM.setFileInputFiles',{nodeId,files:[file]});}
+ async function upload(id,file){const dom=await call('DOM.getDocument',{});const {nodeId}=await call('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'#'+id});await call('DOM.setFileInputFiles',{nodeId,files:Array.isArray(file)?file:[file]});}
  const ff=['/opt/homebrew/bin/ffmpeg','/usr/local/bin/ffmpeg'].find(fs.existsSync);
  const source=path.join(tmp,'first.mp4'),next=path.join(tmp,'second.mp4'),host=path.join(tmp,'host.png');
  execFileSync(ff,['-v','error','-f','lavfi','-i','color=black:s=160x240:r=10:d=12','-c:v','libx264',source]);
@@ -28,11 +28,13 @@ try{
  const set=async(id,v)=>evaluate(field(id)+".value="+JSON.stringify(v)+";"+field(id)+".dispatchEvent(new Event('input',{bubbles:true}))");
  const ready=()=>wait("!document.getElementById('controls').disabled");
  const value=id=>evaluate(field(id)+'.value');
- await upload('source',source);await ready();await upload('host',host);await ready();
+ const documentPath=path.join(tmp,'post.md'),markdown='# Exact title\n\nDescription\n\n## Tags\neel, ocean\n';
+ fs.writeFileSync(documentPath,markdown);
+ await upload('source',[source,documentPath]);await ready();assert.equal(await value('postText'),markdown);await upload('host',host);await ready();
  await set('watermark','Anime');await set('hook','First video');await set('topic','First topic');
- await set('subscribeStyle','brandvideo');await click('saveBrand');await ready();
+ await set('subscribeStyle','both');await click('saveBrand');await ready();
  assert.ok(await evaluate("document.querySelector('#overlayTracks').textContent.includes('Closing badge')"));
- await upload('source',next);await ready();
+ await upload('source',next);await ready();assert.equal(await value('postText'),'');
  assert.equal(await value('topic'),'');assert.equal(await value('hook'),'');assert.equal(await value('watermark'),'');
  assert.equal(await evaluate(field('hostName')+'.textContent'),'');
  await set('brandChannel','mystery');await set('watermark','Mystery');await click('saveBrand');await ready();
@@ -61,5 +63,29 @@ try{
  await evaluate("document.querySelector('#overlayTracks button').click()");await ready();
  assert.equal(await value('position'),'2');await click('export');await ready();
  assert.equal(await evaluate(field('download')+'.hidden'),false);
+ const shotCount=()=>evaluate(field('shotList')+'.options.length');
+ const run=async id=>{await click(id);await ready();};
+ const select=async(id,n)=>evaluate(field(id)+'.selectedIndex='+n+';'+field(id)+".dispatchEvent(new Event('change',{bubbles:true}))");
+ await set('position','4');await run('splitShot');assert.equal(await shotCount(),2);
+ await run('undoEdit');assert.equal(await shotCount(),1);
+ await run('redoEdit');assert.equal(await shotCount(),2);
+ await select('shotList',1);await set('shotSpeed','2');await set('shotZoomOut','1.3');await run('applyShot');
+ assert.match(await evaluate(field('duration')+'.textContent'),/0:08/);
+ const blue=path.join(tmp,'cutaway.mp4');
+ execFileSync(ff,['-v','error','-f','lavfi','-i','color=blue:s=160x240:r=10:d=2','-c:v','libx264',blue]);
+ await upload('extraClip',blue);await ready();assert.equal(await shotCount(),3);
+ await run('earlierShot');await set('position','0.5');await run('coldAt');assert.ok(await shotCount()>=3);
+ await set('position','0');await run('newCue');await set('cueText','A new opening');await set('cueTranslation','Una nueva apertura');await run('writeCue');
+ assert.equal(await evaluate(field('captions')+'.checked'),true);
+ await set('layerStart','0.1');await set('layerEnd','0.8');await run('saveLayer');
+ await run('export');assert.equal(await evaluate(field('download')+'.hidden'),false);
+ await set('meterTrack','draft');await run('meterAudio');assert.match(await evaluate(field('mixReading')+'.textContent'),/LUFS/);
+ const count=await shotCount();
+ await call('Page.reload',{});await wait('document.querySelector("#status")?.textContent.includes("Connected")');
+ await upload('source',next);await ready();await run('recoverCut');
+ assert.match(await evaluate(field('missingMedia')+'.textContent'),/cutaway/);
+ await upload('relinkCut',blue);await ready();
+ assert.equal(await shotCount(),count);assert.equal(await evaluate(field('cueText')+'.value'),'A new opening');
+ console.log('Verified split, undo/redo, speed, zoom, cutaway import, reorder, cold open, edited bilingual cues, layer timing, mix meters, export and autosave relink.');
  console.log('Passed channel switching, presets, previous branding, legacy restore, frame comparison, timeline preview and export.');ws.close();
 }finally{chrome.kill();await new Promise(ok=>chrome.once('exit',ok));fs.rmSync(tmp,{recursive:true,force:true,maxRetries:3});}

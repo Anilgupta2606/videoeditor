@@ -108,3 +108,30 @@ export async function chart(country,signal){
   const songs=feed.entry.map((entry,i)=>({rank:i+1,title:entry['im:name'].label,artist:entry['im:artist'].label,link:entry.id.label}));
   return {songs,date:feed.updated.label};
 }
+
+// Revised text keeps its cue boundaries. Recalculate word highlights inside each edited cue.
+export async function correctedCaptions(dir,cues,opts,edit,media,plain){
+  const modulePath=path.join(process.env.HEART_AI_DIR || path.join(os.homedir(),'AI'),'cli/reel.mjs');
+  const heart=opts.captionEngine!=='simple' && fs.existsSync(modulePath) && await import(pathToFileURL(modulePath)).catch(()=>null);
+  if(heart?.assFile){
+    const events=[];
+    for(const cue of cues){
+      const words=cue.text.trim().split(/\s+/),step=(cue.end-cue.at)/words.length;
+      for(let i=0;i<words.length;i++)events.push({a:cue.at+i*step,b:cue.at+(i+1)*step,words,on:i});
+    }
+    const ratio=edit.framing!=='Original'?9/16:(media.width*(edit.crop?.w||1))/(media.height*(edit.crop?.h||1));
+    const canvas={w:Math.round(1080*Math.max(1,ratio)),h:Math.round(1080*Math.max(1,1/ratio))};
+    const style={preset:opts.captionPreset,pos:opts.captionPosition,upper:false};
+    let index=0;
+    const ass=heart.assFile(events,'Kohinoor Devanagari',style,canvas).split('\n').map(line=>{
+      const match=/^Dialogue: 0,(\d+):(\d+):([\d.]+),/.exec(line);
+      if(!match)return line;
+      const at=3600*Number(match[1])+60*Number(match[2])+Number(match[3]);
+      while(index<cues.length-1 && at>=cues[index].end-.005)index++;
+      const translation=String(cues[index].translation||'').replace(/[{}\\\r\n]/g,' ').trim();
+      return translation?line+'\\N'+translation:line;
+    }).join('\n');
+    const file=path.join(dir,'corrected.ass');fs.writeFileSync(file,ass);return file;
+  }
+  const file=path.join(dir,'corrected.srt');fs.writeFileSync(file,plain);return file;
+}

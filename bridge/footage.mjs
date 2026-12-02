@@ -123,3 +123,14 @@ export function openingSuggestions(ai,observed,start,end,offset){
   if(payoff!==null && opening!==null && payoff>opening)items.push({at:payoff,title:'Possible payoff',reason:'Check whether this moment delivers the hook.'});
   return items;
 }
+
+export async function transcriptFor(root,s,item){
+  if(!item.info.audio)return {cues:[],quiet:[]};
+  const dir=fs.mkdtempSync(path.join(s.dir,'transcript-'));
+  try{
+    const cues=await speech(root,s,item.file,dir);
+    const r=await task(s,ff,['-v','info',...ffInput(item.file),'-vn','-af','silencedetect=n=-40dB:d=0.45','-f','null','-']);
+    const quiet=Array.from(r.stderr.matchAll(/silence_end: ([\d.]+) \| silence_duration: ([\d.]+)/g),m=>({at:Math.max(0,Number(m[1])-Number(m[2])),end:Number(m[1])}));
+    return {cues,quiet};
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+}

@@ -22,6 +22,8 @@ struct Region: Codable, Equatable {
 
 struct FocusPoint: Codable, Equatable { var at:Double, x:Double, y:Double }
 struct SpeechSpan: Codable, Equatable { var at:Double, end:Double }
+struct LayerRange: Codable, Equatable {var start:Double,end:Double,x:Double,y:Double}
+struct MusicRange: Codable, Equatable {var start:Double,end:Double,gain:Double,fadeIn:Double,fadeOut:Double}
 struct Edit: Codable, Equatable {
     var source = "", hook = "", banner = "", watermark = "", host = "", music = ""
     var hookSeconds = 3.0, trimIn = 0.0, trimOut = 0.0, musicVolume = 0.35
@@ -29,6 +31,7 @@ struct Edit: Codable, Equatable {
     var grade = "Original", framing = "Original", resolution = "Source"
     var crop: Region?, removal: Region?
     var focusPoints:[FocusPoint]?, speechSpans:[SpeechSpan]?
+    var layers:[String:LayerRange]?,musicAutomation:[MusicRange]?,proxy:Bool?,captionPlacement:String?
     var subscribeStyle:String?
     var hostSide:String?, bannerLow:Bool?
     var captionFile: String?, instrumentalFile: String?
@@ -159,7 +162,10 @@ enum Renderer {
             let longest=lines.map{($0 as NSString).size(withAttributes:[.font:NSFont.boldSystemFont(ofSize:100)]).width}.max() ?? 1
             let size=max(2,Int(min(Double(w)*fraction,Double(w)*0.87*100/max(1,longest))))
             try value.write(to:work.appendingPathComponent(file),atomically:true,encoding:.utf8)
-            let x=watermark ? "w-tw-w*0.04":"(w-tw)/2"
+            let layer=e.layers?[file.components(separatedBy:".")[0]]
+            let y=layer.map{"(h-th)*"+String($0.y)} ?? y
+            let enable=layer.map{"between(t,\($0.start-start),\($0.end-start))"} ?? enable
+            let x=layer.map{"(w-tw)*"+String($0.x)} ?? (watermark ? "w-tw-w*0.04":"(w-tw)/2")
             filters.append("drawtext=fontfile='\(font)':textfile=\(file):expansion=none:fontsize=\(size):fontcolor=white@\(watermark ? String(max(0.05,min(1,e.watermarkOpacity ?? 0.32))):"1"):borderw=\(watermark ? 0:max(1,size/18)):bordercolor=black@0.8:x=\(x):y=\(y):enable='\(enable)'")
         }
         let hookEnd=e.hook.isEmpty ? 0:e.hookSeconds
@@ -180,19 +186,23 @@ enum Renderer {
             if !still {args += ["-stream_loop","-1","-ss",String(offset)]}
             args += ["-protocol_whitelist","file,pipe","-i",e.host]
             let badge=max(16,Int(Double(min(w,h))*0.21)/2*2)
-            graph+=";[\(next):v]scale=\(badge):\(badge):force_original_aspect_ratio=decrease,format=rgba[host];[base][host]overlay=x=\(e.hostSide=="right" ? "W-w-W*0.04":"W*0.04"):y=H-h-H*0.07:eof_action=repeat[branded]"
+            let layer=e.layers?["host"]
+            let x=layer.map{"(W-w)*"+String($0.x)} ?? (e.hostSide=="right" ? "W-w-W*0.04":"W*0.04")
+            let y=layer.map{"(H-h)*"+String($0.y)} ?? "H-h-H*0.07"
+            let enable=layer.map{":enable='between(t,\($0.start-start),\($0.end-start))'"} ?? ""
+            graph+=";[\(next):v]scale=\(badge):\(badge):force_original_aspect_ratio=decrease,format=rgba[host];[base][host]overlay=x=\(x):y=\(y):eof_action=repeat"+enable+"[branded]"
             video="[branded]"; next+=1
         }
         if let captions=e.captionFile {
             let styled=captions.hasSuffix(".ass")
             let name=styled ? "speech.ass":"speech.srt"
             try FileManager.default.copyItem(at:URL(fileURLWithPath:captions),to:work.appendingPathComponent(name))
-            let subtitle=styled ? "ass=speech.ass":"subtitles=speech.srt:force_style='FontName=Arial,Bold=1,FontSize=17,Outline=2,MarginV=22'"
+            let subtitle=styled ? "ass=speech.ass":"subtitles=speech.srt:force_style='FontName=Arial,Bold=1,FontSize=17,Outline=2,Alignment=\(e.captionPlacement=="high" ? 8 : e.captionPlacement=="middle" ? 5 : 2),MarginV=22'"
             graph+=";"+video+"setpts=PTS+\(start)/TB,\(subtitle),setpts=PTS-\(start)/TB[captioned]"
             video="[captioned]"
         }
         if let style=e.subscribeStyle {
-            try SubscribeOverlay.append(style:style,total:end-e.trimIn,offset:offset,length:length,width:w,height:h,folder:work,args:&args,graph:&graph,video:&video,next:&next)
+            try SubscribeOverlay.append(style:style,layers:e.layers,trim:e.trimIn,total:end-e.trimIn,offset:offset,length:length,width:w,height:h,folder:work,args:&args,graph:&graph,video:&video,next:&next)
         }
         let original = m.audio && !e.mute && (e.music.isEmpty || !e.replaceMusic)
         var originalStream="0:a:0"
@@ -220,9 +230,23 @@ enum Renderer {
                 }
             }
             if envelope.isEmpty {envelope="volume=\(e.musicVolume)"}
+            if let ranges=e.musicAutomation,!ranges.isEmpty {
+                var terms=[String]()
+                for r in ranges where r.start<start+length && r.end>start {
+                    var gain=String(r.gain)
+                    if r.fadeIn>0 {gain+="*clip((t+\(start)-\(r.start))/\(r.fadeIn),0,1)"}
+                    if r.fadeOut>0 {gain+="*clip((\(r.end)-t-\(start))/\(r.fadeOut),0,1)"}
+                    terms.append("gte(t+\(start),\(r.start))*lt(t+\(start),\(r.end))*(\(gain)-1)")
+                }
+                if !terms.isEmpty {envelope+=",volume='1+"+terms.joined(separator:"+")+"':eval=frame"}
+            }
             graph+=";[\(next):a:0]"+envelope+"[music]"
             if original {graph+=";[\(originalStream)][music]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.97[audio]";audio="[audio]"} else {audio="[music]"}
         } else if original && !frame {audio=originalStream}
+        if e.proxy==true && !frame {
+            graph+=";"+video+"scale=w='min(iw,640)':h='min(ih,640)':force_original_aspect_ratio=decrease:force_divisible_by=2[proxy]"
+            video="[proxy]"
+        }
         args += ["-filter_complex",graph,"-map",video]
         if let audio {args += ["-map",audio,"-c:a","aac","-b:a","192k"]} else {args += ["-an"]}
         if frame {args += ["-frames:v","1","-f","image2pipe","-vcodec","mjpeg","pipe:1"]}

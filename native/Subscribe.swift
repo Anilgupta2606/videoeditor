@@ -27,9 +27,9 @@ enum SubscribeOverlay {
         string.draw(at:NSPoint(x:rect.midX-bounds.width/2,y:rect.midY-bounds.height/2),withAttributes:attributes)
     }
 
-    static func append(style:String,total:Double,offset:Double,length:Double,width:Int,height:Int,folder:URL,
+    static func append(style:String,layers:[String:LayerRange]?,trim:Double,total:Double,offset:Double,length:Double,width:Int,height:Int,folder:URL,
                        args:inout [String],graph:inout String,video:inout String,next:inout Int) throws {
-        guard ["brandvideo","copyshort"].contains(style),total>=6 else{return}
+        guard ["brandvideo","copyshort","both","sticker"].contains(style),total>=6 else{return}
         let k=Double(min(width,height))/1080
         func input(_ file:URL)->String {
             args += ["-loop","1","-framerate","30","-i",file.path]
@@ -37,10 +37,11 @@ enum SubscribeOverlay {
             return "[\(next-1):v]"
         }
         func intersects(_ start:Double,_ end:Double)->Bool {offset<end && offset+length>start}
-        if style=="brandvideo",total>=9 {
+        if ["brandvideo","both","sticker"].contains(style),total>=9 {
             let long=total>90
             let start=long ? max(30,min(total*0.3,total-20)) : max(3,min(total*0.62,total-4.7))
-            let a=(start*100).rounded()/100-offset,b=a+(long ? 3.5:2.8)
+            let layer=layers?["sticker"]
+            let a=(layer.map{$0.start-trim} ?? ((start*100).rounded()/100))-offset,b=layer.map{$0.end-trim-offset-0.4} ?? (a+(long ? 3.5:2.8))
             if intersects(a+offset,b+offset+0.4) {
                 let sticker=try image("subscribe",940,118,folder){
                     pill(NSRect(x:0,y:0,width:940,height:118),59,NSColor(srgbRed:1,green:0,blue:0.2,alpha:1))
@@ -52,8 +53,9 @@ enum SubscribeOverlay {
                 let stickerIn=input(sticker),thumbIn=input(thumb)
                 let enter="clip((t-(\(a)))/0.45,0,1)",leave="clip((t-(\(b)))/0.35,0,1)"
                 let pillWidth=max(2,Int(940*k))
-                let x="(W-\(pillWidth))/2+\(26*k)+(W/2+\(pillWidth)/2)*(0-2.70158*pow(\(enter)-1,3)-1.70158*pow(\(enter)-1,2))-(W/2+\(pillWidth)/2+40)*pow(\(leave),2)"
-                let y=Double(height)*0.26
+                let center=layer.map{"(W-\(pillWidth))*\($0.x)"} ?? "(W-\(pillWidth))/2+\(26*k)"
+                let x="\(center)+(W/2+\(pillWidth)/2)*(0-2.70158*pow(\(enter)-1,3)-1.70158*pow(\(enter)-1,2))-(W/2+\(pillWidth)/2+40)*pow(\(leave),2)"
+                let y=layer.map{(Double(height)-118*k)*$0.y} ?? Double(height)*0.26
                 graph+=";"+stickerIn+"scale=\(max(2,Int(940*k))):-1[cta_pill];"+video+"[cta_pill]overlay=x='\(x)':y=\(y):enable='between(t,\(a),\(b+0.4))'[cta_red]"
                 let swing="0.32*sin(2*PI*5*(t-(\(a+0.75))))*exp(-1.4*max(0,t-(\(a+0.75))))*between(t,\(a+0.75),\(a+1.9))"
                 let pop="clip((t-(\(a+0.3)))/0.35,0,1)"
@@ -61,7 +63,8 @@ enum SubscribeOverlay {
                 video="[cta_sticker]"
             }
         }
-        guard intersects(total-1.8,total) else{return}
+        let layer=layers?["badge"],begin=layers?["badge"].map{$0.start-trim} ?? total-1.8,stop=layers?["badge"].map{$0.end-trim} ?? total
+        guard style != "sticker",intersects(begin,stop) else{return}
         let badge=try image("closing-badge",870,168,folder){
             pill(NSRect(x:0,y:0,width:870,height:168),30,NSColor(white:0.03,alpha:0.72))
             for (text,rect) in [("👍 Like",NSRect(x:36,y:35,width:283,height:98)),("🔔 Subscribe",NSRect(x:339,y:35,width:495,height:98))] {
@@ -69,9 +72,10 @@ enum SubscribeOverlay {
                 label(text,rect,51,.black)
             }
         }
-        let badgeIn=input(badge),a=total-1.8-offset
+        let badgeIn=input(badge),a=begin-offset
+        let x=layer.map{"(W-w)*\($0.x)"} ?? "(W-w)/2",y=layer.map{"(H-h)*\($0.y)"} ?? "min(H*0.772,H*0.92-h)"
         // Fade on the original edit clock, including previews that start inside the fade.
-        graph+=";"+badgeIn+"format=rgba,scale=\(max(2,Int(783*k))):-2,setpts=PTS+\(offset)/TB,fade=t=in:st=\(total-1.8):d=0.2:alpha=1,setpts=PTS-\(offset)/TB[cta_badge];"+video+"[cta_badge]overlay=x='(W-w)/2+if(between(t,\(a),\(a+0.3)),(random(0)-0.5)*\(40*k),0)':y='min(H*0.772,H*0.92-h)':enable='gte(t,\(a))'[cta_complete]"
+        graph+=";"+badgeIn+"format=rgba,scale=\(max(2,Int(783*k))):-2,setpts=PTS+\(offset)/TB,fade=t=in:st=\(max(0,begin)):d=0.2:alpha=1,setpts=PTS-\(offset)/TB[cta_badge];"+video+"[cta_badge]overlay=x='\(x)+if(between(t,\(a),\(a+0.3)),(random(0)-0.5)*\(40*k),0)':y='\(y)':enable='between(t,\(a),\(stop-offset))'[cta_complete]"
         video="[cta_complete]"
     }
 }
