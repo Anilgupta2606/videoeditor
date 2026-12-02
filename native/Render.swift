@@ -29,6 +29,7 @@ struct Edit: Codable, Equatable {
     var grade = "Original", framing = "Original", resolution = "Source"
     var crop: Region?, removal: Region?
     var focusPoints:[FocusPoint]?, speechSpans:[SpeechSpan]?
+    var subscribeStyle:String?
     var hostSide:String?, bannerLow:Bool?
     var captionFile: String?, instrumentalFile: String?
     var aiFill: Bool?, removalEnabled: Bool?
@@ -189,6 +190,9 @@ enum Renderer {
             let subtitle=styled ? "ass=speech.ass":"subtitles=speech.srt:force_style='FontName=Arial,Bold=1,FontSize=17,Outline=2,MarginV=22'"
             graph+=";"+video+"setpts=PTS+\(start)/TB,\(subtitle),setpts=PTS-\(start)/TB[captioned]"
             video="[captioned]"
+        }
+        if let style=e.subscribeStyle {
+            try SubscribeOverlay.append(style:style,total:end-e.trimIn,offset:offset,length:length,width:w,height:h,folder:work,args:&args,graph:&graph,video:&video,next:&next)
         }
         let original = m.audio && !e.mute && (e.music.isEmpty || !e.replaceMusic)
         var originalStream="0:a:0"

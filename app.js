@@ -36,7 +36,7 @@ async function act(fn){
 }
 function settings(){
   const s={...regions,focusOverrides:[...focusOverrides]};
-  for(const id of ['hook','banner','watermark','grade','framing','resolution','captionEngine','captionPreset','captionPosition','hostSide'])s[id]=$(id).value;
+  for(const id of ['hook','banner','watermark','grade','framing','resolution','captionEngine','captionPreset','captionPosition','hostSide','subscribeStyle'])s[id]=$(id).value;
   for(const id of ['trimIn','trimOut','hookSeconds','removalStart','removalEnd','musicVolume','position'])s[id]=Number($(id).value);
   for(const id of ['mute','replaceMusic','sharpen','aiFill','captions','muteVoice','smartCrop','duckMusic','bannerLow'])s[id]=$(id).checked;
   s.watermarkOpacity=Number($('watermarkOpacity').value);s.removalEnabled=removalApplied;
@@ -114,6 +114,14 @@ surface.onpointercancel=()=>{anchor=null;};
 $('suggest').onclick=()=>act(async()=>{const topic=$('topic').value.trim() || sourceName.replace(/\.[^.]+$/,'');status('Writing on this Mac…');const s=await(await post('/suggest',{topic})).json();$('hook').value=s.hook;$('banner').value=s.banner;status('Suggested titles are ready to edit.');});
 $('focus').onclick=()=>act(async()=>{await showFrame();mode='focus';status('Click the subject on the source frame. Clear any drawn crop to use tracking.');});
 $('smartCrop').onchange=()=>{if($('smartCrop').checked)$('framing').value='9:16 fill';};
+$('previewSubscribe').onclick=()=>act(async()=>{
+  const edit=settings(),total=Math.min(edit.trimOut||duration,duration)-edit.trimIn;
+  if(edit.subscribeStyle==='off')throw Error('Choose a like and subscribe style first.');
+  if(total<6)throw Error('The closing badge needs at least 6 seconds of trimmed footage.');
+  let at=total-1.8;
+  if(edit.subscribeStyle==='brandvideo' && total>=9)at=total>90?Math.max(30,Math.min(total*.3,total-20)):Math.max(3,Math.min(total*.62,total-4.7));
+  await renderEdit('preview',{...edit,position:edit.trimIn+Math.max(0,at-.35)});
+});
 for(const name of ['preview','export'])$(name).onclick=()=>act(()=>renderEdit(name,settings()));
 async function renderEdit(name,edit){
   status('Rendering on your Mac…');await post('/'+name,edit);
@@ -225,6 +233,7 @@ $('saveEdit').onclick=()=>saveFile(new Blob([JSON.stringify({version:1,sourceNam
 $('loadEdit').onchange=()=>act(async()=>{
   const file=$('loadEdit').files[0];if(!file)return;
   const doc=JSON.parse(await file.text());if(doc.version!==1 || !doc.edit)throw Error('Choose a web Studio project.');
+  $('subscribeStyle').value='off';
   const edit=doc.edit;for(const [id,v] of Object.entries(settings())){
     if(!$(id) || edit[id]==null)continue;
     if(typeof v==='boolean')$(id).checked=edit[id]===true;else $(id).value=edit[id];

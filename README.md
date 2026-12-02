@@ -43,3 +43,7 @@ Import footage and open **Analyze → Analyze imported footage**. Each timestamp
 In **Sound**, add a music file and enable **Lower added music during speech** to follow the transcribed speech intervals. After exporting, choose **Review last export** for timestamps on the finished MP4, including silence, peaks, lettering and possible overlay collisions. Previews keep the last full export available. Visual checks use sampled frames and speech checks require the local transcription tools.
 
 In **YouTube**, choose footage alone or add examples from the Anime or Mystery channel snapshot to draft an editable post.md. Drafts use the latest export when available, otherwise the source. Channel views are historical context.
+
+### Like and subscribe
+
+In **Brand → Like and subscribe**, choose **Brandvideo** for the animated red sticker and closing badge, or **Copyshort** for the closing badge alone. Use **Preview like and subscribe** to jump to the first effect. Both styles place the closing badge low on the frame during the final 1.8 seconds. The closing badge requires a trimmed length of at least 6 seconds and the red sticker requires 9 seconds. Choose **Off** to export without adding an overlay.
