@@ -91,20 +91,20 @@ function settings(){
   for(const id of ['trimIn','trimOut','hookSeconds','removalStart','removalEnd','musicVolume','position'])s[id]=Number($(id).value);
   for(const id of ['mute','replaceMusic','sharpen','aiFill','captions','muteVoice','smartCrop','duckMusic','bannerLow'])s[id]=$(id).checked;
   for(const key of ['hook','banner']){
-    s[key+'Enabled']=$(key+'Enabled').checked;
+    s[key+'Enabled']=$(key+'Enabled').checked;for(const style of ['Bold','Italic'])s[key+style]=$(key+style).checked;s[key+'Color']=$(key+'Color').value;
     for(const suffix of ['Scale','X','Y'])s[key+suffix]=Number($(key+suffix).value);
   }
   s.useDefaultHost=$('useDefaultHost').checked && !$('useDefaultHost').disabled;s.postText=$('postText').value;
   s.watermarkOpacity=Number($('watermarkOpacity').value);s.removalEnabled=removalApplied;
   return s;
 }
-async function showFrame(at=Number($('position').value),raw=false){
-  layout.close();resetComparison();
+async function showFrame(at=Number($('position').value),raw=false,source=false){
+  $('layerHandle').hidden=true;layout.close();resetComparison();
   updateTimeline();
-  const frame=await (await post(raw?'/raw-frame':'/frame',{...settings(),position:at,...(raw?room.rawAt(at):{})})).blob();
+  const frame=await (await post(raw?'/raw-frame':source?'/frame':'/layout-frame',{...settings(),...room?.renderFields(),position:at,...(raw?room.rawAt(at):{})})).blob();
   $('player').pause();$('player').hidden=true;$('empty').hidden=true;
   if(frameURL)URL.revokeObjectURL(frameURL);frameURL=URL.createObjectURL(frame);
-  $('frame').src=frameURL;await $('frame').decode();$('surface').hidden=false;fit();
+  $('frame').dataset.view=raw||source?'Source frame':'Edited frame';$('frame').src=frameURL;await $('frame').decode();$('surface').hidden=false;fit();
 }
 function fit(){
   const img=$('frame'),monitor=document.querySelector('.monitor');
@@ -132,7 +132,7 @@ async function installSource(info,name,file=null){
     currentHost=null;assetRevision++;fillControls(restoreEdit());
     for(const id of ['host','music','loadEdit','videoURL'])$(id).value='';
     $('reuseBrand').hidden=!previousBrand;$('hostName').textContent='';$('songResult').replaceChildren();
-    $('useDefaultHost').disabled=!info.hasDefaultHost;$('useDefaultHost').checked=!!info.hasDefaultHost;
+    $('useDefaultHost').disabled=!info.hasDefaultHost;$('useDefaultHost').checked=!!info.hasDefaultHost;$('useDefaultHost').parentElement.title=info.hasDefaultHost?'Default HEART host available':'No HEART host picture found. Choose a custom host in Brand.';
     loaded=true;duration=info.duration;document.body.classList.add('has-source');
     $('mediaInfo').textContent=info.width+' × '+info.height+' px  ·  '+timecode(duration);
     $('clipName').textContent=name;$('duration').textContent=timecode(duration);
@@ -141,7 +141,7 @@ async function installSource(info,name,file=null){
     regions={};removalApplied=false;mode='';$('rectangle').hidden=true;$('trimIn').value=0;$('trimOut').value='';
     $('postText').value=info.post?.text||'';$('postFile').value='';
     $('postOrigin').textContent=info.post?'Imported '+info.post.name:'Select post.md with the video or open the file here.';
-    const saved=readTitles($('postText').value);$('hook').value=saved.hook;$('banner').value=saved.banner;
+    const saved=await englishTitles($('postText').value).catch(()=>({hook:'',banner:''}));$('hook').value=saved.hook;$('banner').value=saved.banner;
     $('download').hidden=true;$('player').pause();$('player').hidden=true;$('surface').hidden=true;
     if(!saved.hook||!saved.banner){
       try{await suggestTitles(true);}
@@ -168,20 +168,20 @@ for(const role of ['source','music','host']) $(role).onchange=()=>act(async()=>{
   }
   if(role==='music')currentMusic=file;
   if(role!=='source'){assetRevision++;resetComparison();}
-  if(role==='host'){currentHost=file;$('hostName').textContent=file.name;}
+  if(role==='host'){currentHost=file;$('hostName').textContent=file.name;await showFrame();}
   if(role==='host' && /\.(png|jpe?g|webp)$/i.test(file.name)){
     try{await rememberHost(file);}catch{status('Host applied. Browser storage could not save this suggestion.');return;}
   }
   status(file.name+' ready.'+(role==='source' && $('postText').value?' Publishing details loaded in the YouTube tab.':''));
 });
-for(const b of document.querySelectorAll('[data-detach]'))b.onclick=()=>act(async()=>{const role=b.dataset.detach;await post('/clear',{role});$(role).value='';if(role==='music')currentMusic=null;assetRevision++;resetComparison();if(role==='host'){$('useDefaultHost').checked=false;currentHost=null;$('hostName').textContent='';}status(role+' removed.');});
+for(const b of document.querySelectorAll('[data-detach]'))b.onclick=()=>act(async()=>{const role=b.dataset.detach;await post('/clear',{role});$(role).value='';if(role==='music')currentMusic=null;assetRevision++;resetComparison();if(role==='host'){$('useDefaultHost').checked=false;currentHost=null;$('hostName').textContent='';await showFrame();}status(role+' removed.');});
 $('position').oninput=updateTimeline;
 for(const id of ['trimIn','trimOut'])$(id).addEventListener('input',updateTimeline);
 new MutationObserver(()=>{
-  $('monitorView').textContent=!$('player').hidden?($('player').src===exportURL?'Export':$('player').dataset.original==='true'?'Original preview':'Edited preview'):loaded?'Source frame':'Empty';
+  $('monitorView').textContent=!$('player').hidden?($('player').src===exportURL?'Export':$('player').dataset.original==='true'?'Original preview':'Edited preview'):loaded?($('frame').dataset.view||'Source frame'):'Empty';
 }).observe(document.querySelector('.monitor'),{subtree:true,attributes:true,attributeFilter:['hidden','src']});
 $('position').onchange=()=>act(showFrame);
-for(const b of document.querySelectorAll('[data-draw]'))b.onclick=()=>act(async()=>{await showFrame();mode=b.dataset.draw;$('rectangle').hidden=true;status('Drag a rectangle on the source frame.');});
+for(const b of document.querySelectorAll('[data-draw]'))b.onclick=()=>act(async()=>{await showFrame(undefined,false,true);mode=b.dataset.draw;$('rectangle').hidden=true;status('Drag a rectangle on the source frame.');});
 for(const b of document.querySelectorAll('[data-clear]'))b.onclick=()=>{delete regions[b.dataset.clear];mode='';$('rectangle').hidden=true;status('Selection cleared.');};
 const surface=$('surface');
 function point(e){const r=surface.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))];}
@@ -192,6 +192,11 @@ surface.onpointerdown=e=>{if(mode==='focus' && !busy){const [x,y]=point(e),at=Nu
 surface.onpointermove=e=>{if(!anchor)return;const r=region(e);Object.assign($('rectangle').style,{left:r.x*100+'%',top:r.y*100+'%',width:r.w*100+'%',height:r.h*100+'%'});$('rectangle').hidden=false;};
 surface.onpointerup=e=>{if(!anchor)return;const r=region(e);anchor=null;if(r.w<.005 || r.h<.005)return;regions[mode]=r;if(mode==='removal')removalApplied=false;status('Selected '+(mode==='crop'?'crop':'watermark area. Set times and press Apply')+'.');mode='';};
 surface.onpointercancel=()=>{anchor=null;};
+async function englishTitles(markdown){
+  const titles=readTitles(markdown);
+  if(!titles.hook&&!titles.banner)return titles;
+  return (await post('/english-titles',titles)).json();
+}
 async function suggestTitles(onImport){
   status('Reading frames, on-screen text and speech on this Mac…');
   const draft=await(await post('/suggest',{profile:$('profile').value,previous:suggestedPairs})).json();
@@ -201,7 +206,7 @@ async function suggestTitles(onImport){
   suggestedPairs.push(...draft.options);
   for(const pair of draft.options){
     const choice=document.createElement('button');choice.textContent=pair.hook+' · '+pair.banner;
-    choice.onclick=()=>{for(const key of ['hook','banner'])$(key).value=pair[key];layout.close();room.record();showTracks();};
+    choice.onclick=()=>act(async()=>{for(const key of ['hook','banner'])$(key).value=pair[key];layout.close();room.record();await showFrame();});
     $('titleChoices').append(choice);
   }
   $('titleNote').textContent=first?'Choose a pair or edit either line.':'No additional grounded title pairs were found.';
@@ -218,7 +223,7 @@ for(const key of ['hook','banner']){
     status('Drag the '+key+' to move it. Drag its arrow to resize.');
   });
 }
-$('focus').onclick=()=>act(async()=>{await showFrame();mode='focus';status('Click the subject on the source frame. Clear any drawn crop to use tracking.');});
+$('focus').onclick=()=>act(async()=>{await showFrame(undefined,false,true);mode='focus';status('Click the subject on the source frame. Clear any drawn crop to use tracking.');});
 $('smartCrop').onchange=()=>{if($('smartCrop').checked)$('framing').value='9:16 fill';};
 $('previewSubscribe').onclick=()=>act(async()=>{
   const edit=settings(),total=Math.min(edit.trimOut||duration,duration)-edit.trimIn;
@@ -279,7 +284,7 @@ $('short').onclick=()=>{const at=Number($('position').value);$('framing').value=
 $('thumbnail').onclick=()=>act(async()=>{saveFile(await(await post('/frame',settings())).blob(),'thumbnail.jpg');status('Source thumbnail saved.');});
 $('postFile').onchange=()=>act(async()=>{const file=$('postFile').files[0];if(!file)return;const text=await file.text();
   if($('postText').value.trim()&&!confirm('Replace the current publishing document?'))return;
-  internalDraft='';$('postText').value=text;const titles=readTitles(text);for(const key of ['hook','banner'])if(titles[key])$(key).value=titles[key];$('postOrigin').textContent='Imported '+file.name;status('Publishing document ready.');});
+  internalDraft='';$('postText').value=text;const titles=await englishTitles(text);for(const key of ['hook','banner'])if(titles[key])$(key).value=titles[key];$('postOrigin').textContent='Imported '+file.name;status('Publishing document ready.');});
 $('copyPost').onclick=()=>act(async()=>{if(!$('postText').value.trim())throw Error('Open or generate a publishing document first.');await navigator.clipboard.writeText($('postText').value);status('Publishing details copied.');});
 $('postDraft').onclick=()=>act(async()=>{if($('postText').value.trim()&&!confirm('Replace the current publishing document with a generated draft?'))return;status('Drafting metadata on this Mac…');const d=await(await post('/post',{profile:$('profile').value})).json();internalDraft=d.markdown;$('postText').value=internalDraft;$('channelInfo').textContent='Based on '+d.which+' footage. '+(d.channel?.note || '')+' '+(d.channel?.videos || []).map(v=>v.title+' ('+v.views+' views)').join(' · ');$('postOrigin').textContent='Generated draft';status('Publishing draft ready to edit.');});
 $('savePost').onclick=()=>{if(!$('postText').value.trim())return status('Write or generate a publishing draft first.');saveFile(new Blob([$('postText').value],{type:'text/markdown'}),'post.md');};
@@ -333,7 +338,7 @@ function showHosts(){
     const b=document.createElement('button');b.type='button';b.textContent=file.name;
     const image=new Image(44,44),url=URL.createObjectURL(file);
     image.style.objectFit='contain';image.alt='';image.onload=image.onerror=()=>URL.revokeObjectURL(url);image.src=url;b.prepend(image);
-    b.onclick=()=>act(async()=>{await request('/file?'+new URLSearchParams({role:'host',ext:file.name.split('.').pop().toLowerCase()}),{method:'POST',body:file});currentHost=file;assetRevision++;resetComparison();$('hostName').textContent=file.name;status('Host selected: '+file.name);});
+    b.onclick=()=>act(async()=>{await request('/file?'+new URLSearchParams({role:'host',ext:file.name.split('.').pop().toLowerCase()}),{method:'POST',body:file});currentHost=file;assetRevision++;resetComparison();$('hostName').textContent=file.name;await showFrame();status('Host selected: '+file.name);});
     list.append(b);
   }
 }
@@ -379,7 +384,7 @@ async function applyBrand(preset){
     await request('/file?'+new URLSearchParams({role:'host',ext:file.name.split('.').pop().toLowerCase()}),{method:'POST',body:file});
   }else await post('/clear',{role:'host'});
   currentHost=preset.host;assetRevision++;$('host').value='';$('hostName').textContent=currentHost?.name||'';
-  fillControls(preset.fields);resetComparison();showTracks();
+  fillControls(preset.fields);await showFrame();showTracks();
 }
 async function brandStore(channel,preset){
   const database=await db;
@@ -459,11 +464,13 @@ lock(false);
 try{session=(await(await post('/session',{})).json()).id;status('Connected to your Mac.');lock(false);}
 catch{status('Studio could not reach the Mac bridge. Allow local network access, or open the local editor.');$('localEditor').hidden=location.origin===api;}
 
-let finishingData;
+let finishingData,finishingKey;
 $('finishDialog').addEventListener('cancel',e=>{e.preventDefault();$('finishFrame').contentWindow?.postMessage({type:'finish-leave'},location.origin)});
 $('finish').onclick=()=>act(async()=>{
   const frame=$('finishFrame'),dialog=$('finishDialog');
-  if(frame.src){dialog.showModal();return;}
+  const snapshot=settings();delete snapshot.position;
+  const key=JSON.stringify([assetRevision,snapshot,room.project()]);
+  if(frame.getAttribute('src')&&(key===finishingKey||!confirm('Main edits have changed. Rebuild Finishing from these edits? Cancel resumes your existing finishing timeline.'))){dialog.showModal();return;}
   const titles=[];let video=null;
   if(loaded){
     const edit=settings(),end=edit.trimOut||duration,proj=room.project();
@@ -472,7 +479,7 @@ $('finish').onclick=()=>act(async()=>{
       const r=proj.layers[key],handoff=edit.trimIn+(edit.hookEnabled&&edit.hook?edit.hookSeconds:0);
       const start=Math.max(edit.trimIn,r?.start??(key==='hook'?edit.trimIn:handoff));
       const stop=Math.min(end,r?.end??(key==='hook'?handoff:end));
-      if(stop>start)titles.push({name:key,words:edit[key],at:start-edit.trimIn,length:stop-start,size:(key==='hook'?6.5:5.2)*edit[key+'Scale'],x:edit[key+'X']>=0?edit[key+'X']:r?.x??.5,y:edit[key+'Y']>=0?edit[key+'Y']:r?.y??(key==='banner'&&edit.bannerLow?.72:.14)});
+      if(stop>start)titles.push({name:key,words:edit[key],bold:edit[key+'Bold'],italic:edit[key+'Italic'],fill:edit[key+'Color'],rotation:r?.rotation||0,at:start-edit.trimIn,length:stop-start,size:(key==='hook'?6.5:5.2)*edit[key+'Scale'],x:edit[key+'X']>=0?edit[key+'X']:r?.x??.5,y:edit[key+'Y']>=0?edit[key+'Y']:r?.y??(key==='banner'&&edit.bannerLow?.72:.14)});
     }
     const cues=room.renderFields().editedCues;
     if(edit.captions&&cues)for(const c of cues){
@@ -482,10 +489,41 @@ $('finish').onclick=()=>act(async()=>{
     video=await renderEdit('preview',{...edit,captions:edit.captions&&!cues,hook:'',banner:'',fullTimeline:true,position:edit.trimIn},false);
   }
   finishingData={type:'finish-open',video,titles,markdown:$('postText').value,name:sourceName+'.mp4'};
-  dialog.showModal();frame.src='./finishing.html';status('Finishing timeline ready.');
+  finishingKey=key;dialog.showModal();frame.src='./finishing.html';status('Finishing timeline ready.');
 });
 window.addEventListener('message',e=>{
   if(e.origin!==location.origin||e.source!==$('finishFrame').contentWindow)return;
   if(e.data.type==='finish-ready'&&finishingData){e.source.postMessage(finishingData,e.origin);finishingData=null;}
   if(e.data.type==='finish-close')$('finishDialog').close();
+});
+
+for(const id of ['sharpen','resolution','grade','framing','hostSide','useDefaultHost','subscribeStyle','hookBold','hookItalic','hookColor','bannerBold','bannerItalic','bannerColor']){
+  $(id).addEventListener('change',()=>act(async()=>{await showFrame();status('Picture and overlays applied · '+$('resolution').value+' resolution'+($('sharpen').checked?' · sharpened':''));}));
+}
+$('saveLayer').addEventListener('click',()=>setTimeout(()=>{if(!busy)act(()=>showFrame());},0));
+$('placeLayer').onclick=()=>act(async()=>{
+  const name=$('layerName').value;
+  if(name==='removal')throw Error('Draw the removal region in Brand on the source frame.');
+  room.showLayer();
+  const start=Number($('layerStart').value),end=Number($('layerEnd').value);
+  if(end<=start)throw Error('Choose a visible layer interval first.');
+  const at=start+Math.min((end-start)/2,0.85);$('position').value=at;
+  await showFrame(at);
+  const box=$('layerHandle'),surface=$('surface');
+  function paint(){box.style.left=(100*Number($('layerX').value))+'%';box.style.top=(100*Number($('layerY').value))+'%';box.style.transform='translate(-50%,-50%) rotate('+$('layerRotation').value+'deg)';}
+  $('layerLabel').textContent=$('layerName').selectedOptions[0].textContent;box.hidden=false;paint();
+  box.onpointerdown=e=>{
+    e.preventDefault();e.stopPropagation();box.setPointerCapture(e.pointerId);
+    const rect=surface.getBoundingClientRect(),x=Number($('layerX').value),y=Number($('layerY').value),angle=Number($('layerRotation').value),turn=e.target===$('turnLayer');
+    const direction=ev=>Math.atan2(ev.clientY-rect.top-y*rect.height,ev.clientX-rect.left-x*rect.width)*180/Math.PI;
+    const initial=direction(e);
+    const move=ev=>{if(turn)$('layerRotation').value=Math.round((angle+direction(ev)-initial+540)%360-180);else{
+      $('layerX').value=Math.max(0,Math.min(1,x+(ev.clientX-e.clientX)/rect.width));$('layerY').value=Math.max(0,Math.min(1,y+(ev.clientY-e.clientY)/rect.height));}paint()};
+    const done=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',done);window.removeEventListener('pointercancel',done);act(async()=>{
+      room.range(name,start,end,Number($('layerX').value),Number($('layerY').value),Number($('layerRotation').value));
+      await showFrame(at);box.hidden=false;paint();
+    })};
+    window.addEventListener('pointermove',move);window.addEventListener('pointerup',done);window.addEventListener('pointercancel',done);
+  };
+  status('Drag the label to move the overlay. Drag ↻ to rotate it.');
 });

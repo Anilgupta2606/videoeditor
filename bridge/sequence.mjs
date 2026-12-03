@@ -24,8 +24,8 @@ export function validate(shots,library){
 async function segment(s,dir,shot,base,index){
   const src=s.library.get(shot.asset),visual=shot.cutaway?s.library.get(shot.cutaway):src;
   const {width:w,height:h}=base,rate=base.rate||'30',d=seconds(shot),duration=shot.end-shot.start;
-  const args=['-v','error','-nostdin','-ss',String(shot.start),...safeInput(src.file)];
-  if(shot.cutaway)args.push('-stream_loop','-1','-ss',String(shot.cutawayStart%visual.info.duration),...safeInput(visual.file));
+  const args=['-v','error','-nostdin','-ss',shot.start.toFixed(6),...safeInput(src.file)];
+  if(shot.cutaway)args.push('-stream_loop','-1','-ss',(shot.cutawayStart%visual.info.duration).toFixed(6),...safeInput(visual.file));
   let audio='0:a:0';
   if(!src.info.audio){audio=shot.cutaway?'2:a':'1:a';args.push('-f','lavfi','-i','anullsrc=r=48000:cl=stereo');}
   const k=shot.strength,filters=[`trim=duration=${duration}`,`setpts=(PTS-STARTPTS)/${shot.speed}`,`fps=${rate}`,`scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2`,`pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2`,'setsar=1'];
@@ -36,7 +36,7 @@ async function segment(s,dir,shot,base,index){
   if(shot.fadeIn)sound.push(`afade=in:st=0:d=${Math.min(d,shot.fadeIn)}`);
   if(shot.fadeOut)sound.push(`afade=out:st=${Math.max(0,d-shot.fadeOut)}:d=${Math.min(d,shot.fadeOut)}`);
   const name='shot-'+index+'.mkv';
-  await task(s,ff,[...args,'-filter_complex',`[${shot.cutaway?'1':'0'}:v:0]${filters.join(',')},tpad=stop_mode=clone:stop_duration=0.1[v];[${audio}]${sound.join(',')}[a]`,'-map','[v]','-map','[a]','-t',String(d),'-c:v','libx264','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-c:a','pcm_s16le',path.join(dir,name)]);
+  await task(s,ff,[...args,'-filter_complex',`[${shot.cutaway?'1':'0'}:v:0]${filters.join(',')},tpad=stop_mode=clone:stop_duration=0.1[v];[${audio}]${sound.join(',')}[a]`,'-map','[v]','-map','[a]','-t',d.toFixed(6),'-c:v','libx264','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-c:a','pcm_s16le',path.join(dir,name)]);
   return name;
 }
 export async function conform(s,raw,probe){
@@ -77,7 +77,7 @@ export async function soundMetrics(s,file,backing){
   return {levels:levels.filter((_,i)=>i%step===0).map((_,i)=>Math.max(...levels.slice(i*step,(i+1)*step))),lufs:a.stderr.match(/Integrated loudness:\s*I:\s*([\d.-]+)/)?.[1],peak:a.stderr.match(/True peak:\s*Peak:\s*([\d.-]+)/)?.[1]};
 }
 export async function shotGrade(s,file,at){
-  const r=await task(s,ff,['-v','error','-ss',String(number(at,0,86400)),...safeInput(file),'-frames:v','1','-vf','signalstats,metadata=print:file=-','-f','null','-']);
+  const r=await task(s,ff,['-v','error','-ss',number(at,0,86400).toFixed(6),...safeInput(file),'-frames:v','1','-vf','signalstats,metadata=print:file=-','-f','null','-']);
   const y=Number(r.stdout.match(/YAVG=([\d.]+)/)?.[1]);
   if(!Number.isFinite(y))throw Error('No frame available for color measurement.');
   const stats=Object.fromEntries([...r.stdout.matchAll(/signalstats\.(YLOW|YHIGH|SATAVG|UAVG|VAVG)=([\d.]+)/g)].map(m=>[m[1],Number(m[2])]));

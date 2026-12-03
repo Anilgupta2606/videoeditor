@@ -303,7 +303,7 @@ function textLayer(l, w) {
       const key = wordKey(word),
         override = l.wordStyles?.find((item) => item.key === key);
       const style = override ? { ...l, ...override } : l;
-      const font = 'bold ' + (w * style.size) / 100 + 'px ' + JSON.stringify(style.font);
+      const font = (style.italic?'italic ':'')+(style.bold===false?'':'bold ') + (w * style.size) / 100 + 'px ' + JSON.stringify(style.font);
       ctx.font = font;
       return { word, style, font, width: ctx.measureText(word).width, key, override };
     }),
@@ -1172,7 +1172,10 @@ screen.onpointerdown = (e) => {
     scale = Math.min(rect.width / screen.width, rect.height / screen.height);
   const start = { x: e.clientX, y: e.clientY, layerX: l.x, layerY: l.y };
   screen.setPointerCapture(e.pointerId);
+  const cx=rect.left+rect.width/2+(l.x-.5)*screen.width*scale,cy=rect.top+rect.height/2+(l.y-.5)*screen.height*scale;
+  const angle=ev=>Math.atan2(ev.clientY-cy,ev.clientX-cx)*180/Math.PI,firstAngle=angle(e),rotation=l.rotation;
   screen.onpointermove = (ev) => {
+    if(e.shiftKey){l.rotation=Math.round((rotation+angle(ev)-firstAngle+540)%360-180);$('rotation').value=l.rotation;return;}
     l.x = clamp(start.layerX + (ev.clientX - start.x) / (screen.width * scale), 0, 1);
     l.y = clamp(start.layerY + (ev.clientY - start.y) / (screen.height * scale), 0, 1);
     $('x').value = l.x.toFixed(3);

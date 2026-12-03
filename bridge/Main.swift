@@ -1,11 +1,17 @@
 import Foundation
 import FoundationModels
+import NaturalLanguage
 
 @main struct Worker {
     static func main() async {
         do {
             let args=Array(CommandLine.arguments.dropFirst())
             guard let mode=args.first else {throw StudioError("Missing operation.")}
+            if mode=="language" {
+                let rows=try JSONDecoder().decode([String].self,from:Data(args[1].utf8))
+                let codes=rows.map{NLLanguageRecognizer.dominantLanguage(for:$0)?.rawValue ?? "und"}
+                FileHandle.standardOutput.write(try JSONEncoder().encode(codes));return
+            }
             if mode=="vision" {
                 let times=try JSONDecoder().decode([Double].self,from:Data(args[2].utf8))
                 FileHandle.standardOutput.write(try visualSamples(file:args[1],times:times));return

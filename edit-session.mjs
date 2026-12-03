@@ -1,5 +1,6 @@
 // Defaults for version 1 web projects, including options added after their release.
 const defaults={
+  hookBold:true,bannerBold:true,hookItalic:false,bannerItalic:false,hookColor:"#ffffff",bannerColor:"#ffffff",
   hook:'',banner:'',watermark:'',grade:'Original',framing:'Original',resolution:'Source',
   captionEngine:'auto',captionPreset:'classic',captionPosition:'low',hostSide:'left',subscribeStyle:'off',
   trimIn:0,trimOut:0,hookSeconds:3,removalStart:0,removalEnd:0,musicVolume:.35,position:0,

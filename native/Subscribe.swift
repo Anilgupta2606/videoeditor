@@ -56,10 +56,13 @@ enum SubscribeOverlay {
                 let center=layer.map{"(W-\(pillWidth))*\($0.x)"} ?? "(W-\(pillWidth))/2+\(26*k)"
                 let x="\(center)+(W/2+\(pillWidth)/2)*(0-2.70158*pow(\(enter)-1,3)-1.70158*pow(\(enter)-1,2))-(W/2+\(pillWidth)/2+40)*pow(\(leave),2)"
                 let y=layer.map{(Double(height)-118*k)*$0.y} ?? Double(height)*0.26
-                graph+=";"+stickerIn+"scale=\(max(2,Int(940*k))):-1[cta_pill];"+video+"[cta_pill]overlay=x='\(x)':y=\(y):enable='between(t,\(a),\(b+0.4))'[cta_red]"
+                let pad=max(2,Int(140*k)),pillHeight=max(2,Int(118*k))
                 let swing="0.32*sin(2*PI*5*(t-(\(a+0.75))))*exp(-1.4*max(0,t-(\(a+0.75))))*between(t,\(a+0.75),\(a+1.9))"
                 let pop="clip((t-(\(a+0.3)))/0.35,0,1)"
-                graph+=";"+thumbIn+"format=rgba,rotate=a='\(swing)':c=none:ow=iw*1.3:oh=ih*1.3,scale=w='max(2,\(234*k)*(1+2.70158*pow(\(pop)-1,3)+1.70158*pow(\(pop)-1,2))*(1-\(leave)))':h=-1:eval=frame[cta_thumb];[cta_red][cta_thumb]overlay=x='\(x)+\(45*k)-w/2':y='\(y+59*k)-h/2':enable='between(t,\(a+0.3),\(b+0.4))'[cta_sticker]"
+                graph+=";"+stickerIn+"format=rgba,scale=\(pillWidth):\(pillHeight),pad=iw+\(2*pad):ih+\(2*pad):\(pad):\(pad):color=black@0[cta_canvas]"
+                graph+=";"+thumbIn+"format=rgba,rotate=a='\(swing)':c=none:ow=iw*1.3:oh=ih*1.3,scale=w='max(2,\(234*k)*(1+2.70158*pow(\(pop)-1,3)+1.70158*pow(\(pop)-1,2))*(1-\(leave)))':h=-1:eval=frame[cta_thumb]"
+                graph+=";[cta_canvas][cta_thumb]overlay=x='\(Double(pad)+45*k)-w/2':y='\(Double(pad)+59*k)-h/2':enable='between(t,\(a+0.3),\(b+0.4))':format=auto\(layer?.rotateFilter ?? "")[cta_group]"
+                graph+=";"+video+"[cta_group]overlay=x='\(x)+\(pillWidth)/2-w/2':y='\(y)+\(pillHeight)/2-h/2':enable='between(t,\(a),\(b+0.4))'[cta_sticker]"
                 video="[cta_sticker]"
             }
         }
@@ -75,7 +78,7 @@ enum SubscribeOverlay {
         let badgeIn=input(badge),a=begin-offset
         let x=layer.map{"(W-w)*\($0.x)"} ?? "(W-w)/2",y=layer.map{"(H-h)*\($0.y)"} ?? "min(H*0.772,H*0.92-h)"
         // Fade on the original edit clock, including previews that start inside the fade.
-        graph+=";"+badgeIn+"format=rgba,scale=\(max(2,Int(783*k))):-2,setpts=PTS+\(offset)/TB,fade=t=in:st=\(max(0,begin)):d=0.2:alpha=1,setpts=PTS-\(offset)/TB[cta_badge];"+video+"[cta_badge]overlay=x='\(x)+if(between(t,\(a),\(a+0.3)),(random(0)-0.5)*\(40*k),0)':y='\(y)':enable='between(t,\(a),\(stop-offset))'[cta_complete]"
+        graph+=";"+badgeIn+"format=rgba,scale=\(max(2,Int(783*k))):-2,setpts=PTS+\(offset)/TB,fade=t=in:st=\(max(0,begin)):d=0.2:alpha=1,setpts=PTS-\(offset)/TB\(layer?.rotateFilter ?? "")[cta_badge];"+video+"[cta_badge]overlay=x='\(x)+if(between(t,\(a),\(a+0.3)),(random(0)-0.5)*\(40*k),0)':y='\(y)':enable='between(t,\(a),\(stop-offset))'[cta_complete]"
         video="[cta_complete]"
     }
 }

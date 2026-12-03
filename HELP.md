@@ -134,3 +134,13 @@ Click **Finishing timeline** in the header. With a source open, Studio first ren
 Finishing playback and recording use the browser’s canvas, audio engine and media decoders. Keep the editor visible during delivery. Recording runs in real time and complex layers can drop frames on a busy Mac. The Mac bridge encodes the result as H.264/AAC and applies delivery normalization when selected. A publishing document transferred from the main editor is included with each finished variant in a ZIP. Without publishing text, the download is an MP4.
 
 **Back to Studio** keeps the finishing session available while you remain on the same source. Finishing changes are delivered through its render queue. Importing another primary source starts a new finishing session, so save your current finishing project first if you need it again.
+
+### English publishing suggestions and preview placement
+
+Studio generates new publishing text in English. Non-English speech is transcribed and translated on the Mac. If text translation is unavailable, Studio retries from the audio with multilingual Whisper. Non-English on-screen text is translated locally before drafting. An explicitly imported post.md keeps its original wording.
+
+The monitor opens on an **Edited frame**. Picture changes including Sharpen and Full HD refresh that frame and apply to the export. Full HD changes the output dimensions; the monitor scales it to fit the available space. Crop and removal selection use the original source coordinates.
+
+In **Layers**, select Host, Subscribe sticker, Closing badge, Hook, Banner or Watermark text. Click **Move or rotate on monitor**, drag the label to reposition, or drag its ↻ handle to rotate. Release to render the result. Use the Rotation field for an exact angle. The tool seeks inside the selected overlay’s active interval. Watermark removal uses a rectangular source selection. In **Titles**, each text overlay has independent Bold, Italic and Color settings. In **Finishing timeline**, Shift-drag a selected visual layer on the monitor to rotate it.
+
+When the main edit changes after Finishing was opened, reopening it offers to rebuild from the current edit. Save finishing-only work before rebuilding. Cancel resumes the previous finishing session.

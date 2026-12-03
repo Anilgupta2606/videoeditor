@@ -43,6 +43,14 @@ import AppKit
             }
             edit.aiFill=nil;edit.removalStart=0;edit.removalEnd=0
         }
+        var hostEdit=Edit();hostEdit.source=edit.source;hostEdit.host=file("host.png").path
+        let badge=try Renderer.render(hostEdit,media,from:0,seconds:1,frame:true,output:nil)
+        let hostFrame=NSBitmapImageRep(data:badge)!
+        let center=hostFrame.colorAt(x:27,y:152)!.usingColorSpace(.deviceRGB)!
+        let corner=hostFrame.colorAt(x:13,y:138)!.usingColorSpace(.deviceRGB)!
+        let outside=hostFrame.colorAt(x:46,y:152)!.usingColorSpace(.deviceRGB)!
+        precondition(center.redComponent>0.7 && center.greenComponent<0.25)
+        precondition(corner.redComponent<0.2 && outside.redComponent<0.2,"Host must be circular and about one-sixth of the short edge.")
         edit.host=file("host.png").path;edit.music=file("music.wav").path
         edit.hook="What's below? 100%";edit.banner="THE DEEP";edit.watermark="@heart";edit.hookSeconds=0.4
         edit.grade="Vivid";edit.sharpen=true;edit.trimIn=0.2;edit.trimOut=1.4

@@ -280,29 +280,19 @@ export function cutRoom({ephemeralPost,$,act,post,request,status,settings,seek,s
     if(name==='sticker'){const d=end-edit.trimIn;fallback.start=edit.trimIn+(d>90?Math.max(30,Math.min(.3*d,d-20)):Math.max(3,Math.min(.62*d,d-4.7)));fallback.end=Math.min(end,fallback.start+(d>90?3.9:3.2));fallback.y=.26;}
     if(name==='host'||name==='watermark'){fallback.x=name==='host'&&edit.hostSide==='left'?.04:.96;fallback.y=.93;}
     if(name==='removal'){fallback.start=edit.removalStart;fallback.end=edit.removalEnd||end;}
-    const r=project.layers[name]||fallback;
+    const r=project.layers[name]||fallback;$('layerRotation').value=r.rotation||0;
     for(const k of ['start','end','x','y'])$('layer'+k[0].toUpperCase()+k.slice(1)).value=r[k];
   }
   $('layerName').onchange=showLayer;
-  function range(name,start,end,x,y){
+  function range(name,start,end,x,y,rotation=project.layers[name]?.rotation||0){
     if(start<0||end<=start||end>lengthOf(project.shots)+.1)throw Error('Choose layer times inside the sequence.');
     if(name==='removal'){
       if(!settings().removal)throw Error('Draw a removal region in Brand first.');setRemoval(start,end);
-    }else {project.layers[name]={start,end,x,y};if(name==='hook'||name==='banner'){ $(name+'X').value=x;$(name+'Y').value=y; }}
+    }else {project.layers[name]={start,end,x,y,rotation};if(name==='hook'||name==='banner'){ $(name+'X').value=x;$(name+'Y').value=y; }}
     showLayer();
   }
-  button('saveLayer',async()=>range($('layerName').value,...['Start','End','X','Y'].map(k=>Number($('layer'+k).value))));
+  button('saveLayer',async()=>range($('layerName').value,...['Start','End','X','Y','Rotation'].map(k=>Number($('layer'+k).value))));
   button('resetLayer',async()=>{delete project.layers[$('layerName').value];if(['hook','banner'].includes($('layerName').value)){for(const k of ['X','Y'])$($('layerName').value+k).value=-1;}if($('layerName').value==='removal'){setRemoval(0,0);}showLayer();});
-  button('placeLayer',async()=>{if($('layerName').value==='removal')throw Error('Use Brand → Draw area to position a removal mask.');placing=true;status('Click the preview monitor to position this layer.');});
-  document.querySelector('.monitor').addEventListener('pointerdown',e=>{
-    if(!placing)return;placing=false;e.preventDefault();e.stopImmediatePropagation();
-    const target=$('surface').hidden?$('player'):$('surface'),rect=target.getBoundingClientRect();
-    if(!rect.width)return;
-    let w=rect.width,h=rect.height;
-    if(target===$('player')&&target.videoWidth){const scale=Math.min(w/target.videoWidth,h/target.videoHeight);w=target.videoWidth*scale;h=target.videoHeight*scale;}
-    const x=(e.clientX-rect.left-(rect.width-w)/2)/w,y=(e.clientY-rect.top-(rect.height-h)/2)/h;
-    $('layerX').value=Math.max(0,Math.min(1,x));$('layerY').value=Math.max(0,Math.min(1,y));$('saveLayer').click();
-  },true);
   function renderFields(){
     if(!project)return {};
     let t=0;const musicAutomation=[];

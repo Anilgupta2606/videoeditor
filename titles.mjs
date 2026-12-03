@@ -14,7 +14,7 @@ export function titleLayout($,record,layer){
     const value=$(active).value||active,range=layer(active);
     label.textContent=value;
     const scale=Number($(active+'Scale').value),fraction=active==='hook'?.065:.052;
-    const ctx=document.createElement('canvas').getContext('2d');ctx.font='bold 100px Arial';
+    const ctx=document.createElement('canvas').getContext('2d');const weight=$(active+'Bold').checked?'bold':'normal',style=$(active+'Italic').checked?'italic':'normal';ctx.font=style+' '+weight+' 100px Arial';box.style.fontWeight=weight;box.style.fontStyle=style;box.style.color=$(active+'Color').value;
     const longest=Math.max(1,...value.split('\n').map(v=>ctx.measureText(v).width));
     box.style.fontSize=Math.max(2,Math.min(width*fraction*scale,width*(scale===1?.87:.98)*100/longest))+'px';
     const x=Number($(active+'X').value),y=Number($(active+'Y').value);

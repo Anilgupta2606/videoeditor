@@ -45,6 +45,8 @@ try{
  await drag('layoutText',15,30);assert.ok(Number(await value('hookY'))>.12);
  await drag('sizeTitle',15,0);assert.ok(Number(await value('hookScale'))>1);
  await upload('host',host);await ready();
+ assert.equal(await evaluate(field('monitorView')+'.textContent'),'Edited frame');
+ assert.ok(await evaluate("(()=>{const c=document.createElement('canvas');c.width=160;c.height=240;const g=c.getContext('2d');g.drawImage(document.querySelector('#frame'),0,0,160,240);const p=g.getImageData(0,0,160,240).data;return p.some((v,i)=>i%4===0&&v>160&&p[i+1]<60)})()"));
  await set('watermark','Anime');await set('hook','First video');await set('topic','First topic');
  await set('subscribeStyle','both');await click('saveBrand');await ready();
  assert.ok(await evaluate("document.querySelector('#overlayTracks').textContent.includes('Closing badge')"));

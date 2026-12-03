@@ -24,13 +24,13 @@ export function speechWindows(lines){
   }
   return spans;
 }
-async function speech(root,s,file,dir){
+async function speech(root,s,file,dir,translate=false){
   const model=path.join(root,'.build/models/ggml-base.bin');
   const whisper=['/opt/homebrew/bin/whisper-cli','/usr/local/bin/whisper-cli'].find(fs.existsSync);
   if(!whisper || !fs.existsSync(model))throw Error('Install Studio audio tools to transcribe speech.');
   const prefix=path.join(dir,'analysis'),wav=prefix+'.wav';
   await task(s,ff,['-v','error','-y',...ffInput(file),'-map','0:a:0','-ac','1','-ar','16000',wav]);
-  await task(s,whisper,['-m',model,'-l','auto','-oj','-f',wav,'-of',prefix]);
+  await task(s,whisper,['-m',model,'-l','auto',...(translate?['-tr']:[]),'-oj','-f',wav,'-of',prefix]);
   return JSON.parse(fs.readFileSync(prefix+'.json','utf8')).transcription.map(c=>({at:c.offsets.from/1000,end:c.offsets.to/1000,text:c.text.trim()})).filter(c=>c.text && c.end>c.at && !/^\[.*\]$/.test(c.text));
 }
 export async function analyze(root,s,file,media,invoke){
@@ -133,4 +133,9 @@ export async function transcriptFor(root,s,item){
     const quiet=Array.from(r.stderr.matchAll(/silence_end: ([\d.]+) \| silence_duration: ([\d.]+)/g),m=>({at:Math.max(0,Number(m[1])-Number(m[2])),end:Number(m[1])}));
     return {cues,quiet};
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
+}
+
+export async function englishSpeech(root,s,file){
+  const dir=fs.mkdtempSync(path.join(s.dir,'english-'));
+  try{return await speech(root,s,file,dir,true);}finally{fs.rmSync(dir,{recursive:true,force:true});}
 }

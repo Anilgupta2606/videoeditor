@@ -22,7 +22,14 @@ struct Region: Codable, Equatable {
 
 struct FocusPoint: Codable, Equatable { var at:Double, x:Double, y:Double }
 struct SpeechSpan: Codable, Equatable { var at:Double, end:Double }
-struct LayerRange: Codable, Equatable {var start:Double,end:Double,x:Double,y:Double}
+struct LayerRange: Codable, Equatable {var start:Double,end:Double,x:Double,y:Double;var rotation:Double?
+    var rotateFilter:String{
+        let degrees=(rotation ?? 0).truncatingRemainder(dividingBy:360)
+        if degrees==0{return ""}
+        let a=degrees*Double.pi/180
+        return ",format=rgba,rotate=\(a):ow=ceil(rotw(\(a))):oh=ceil(roth(\(a))):c=none"
+    }
+}
 struct MusicRange: Codable, Equatable {var start:Double,end:Double,gain:Double,fadeIn:Double,fadeOut:Double}
 struct Edit: Codable, Equatable {
     var source = "", hook = "", banner = "", watermark = "", host = "", music = ""
@@ -34,6 +41,7 @@ struct Edit: Codable, Equatable {
     var layers:[String:LayerRange]?,musicAutomation:[MusicRange]?,proxy:Bool?,captionPlacement:String?
     var subscribeStyle:String?
     var hookScale:Double?,bannerScale:Double?,hookX:Double?,hookY:Double?,bannerX:Double?,bannerY:Double?
+    var hookBold:Bool?,bannerBold:Bool?,hookItalic:Bool?,bannerItalic:Bool?,hookColor:String?,bannerColor:String?
     var hostSide:String?, bannerLow:Bool?
     var captionFile: String?, instrumentalFile: String?
     var aiFill: Bool?, removalEnabled: Bool?
@@ -89,7 +97,7 @@ enum Renderer {
         let p=Process(), errors=Pipe()
         p.executableURL=python
         guard let ffmpeg=["/opt/homebrew/bin/ffmpeg","/usr/local/bin/ffmpeg"].first(where:FileManager.default.isExecutableFile(atPath:)) else {throw StudioError("FFmpeg is missing.")}
-        p.arguments=[script.path,model.path,ffmpeg,e.source,url.path,String(start),String(length),m.rate]+([m.width,m.height]+rect+[single ? 1:0]).map(String.init)
+        p.arguments=[script.path,model.path,ffmpeg,e.source,url.path,stamp(start),stamp(length),m.rate]+([m.width,m.height]+rect+[single ? 1:0]).map(String.init)
         if let progress {p.arguments?.append(progress.path)}
         p.standardError=errors
         try p.run()
@@ -97,9 +105,10 @@ enum Renderer {
         p.waitUntilExit()
         guard p.terminationStatus==0 else {throw StudioError("AI fill failed. "+String((String(decoding:data,as:UTF8.self)).suffix(550)))}
     }
+    static func stamp(_ t:Double)->String {String(format:"%.6f",locale:Locale(identifier:"en_US_POSIX"),t)}
     static func sourceFrame(_ e: Edit,_ m: Media,_ time: Double) throws -> Data {
         let w=min(960,m.width), h=max(2,Int(Double(w*m.height)/Double(m.width)))
-        return try run("ffmpeg",["-v","error","-nostdin","-ss",String(min(time,max(0,m.duration-0.1))),"-protocol_whitelist","file,pipe","-i",e.source,"-vf","scale=\(w):\(h),setsar=1","-frames:v","1","-f","image2pipe","-vcodec","mjpeg","pipe:1"])
+        return try run("ffmpeg",["-v","error","-nostdin","-ss",stamp(min(time,max(0,m.duration-0.1))),"-protocol_whitelist","file,pipe","-i",e.source,"-vf","scale=\(w):\(h),setsar=1","-frames:v","1","-f","image2pipe","-vcodec","mjpeg","pipe:1"])
     }
     // Preview and export use the same filter graph. Time is measured on the original source.
     static func render(_ e: Edit,_ m: Media, from position: Double, seconds: Double, frame: Bool, output: URL?, progress: URL? = nil) throws -> Data {
@@ -109,7 +118,7 @@ enum Renderer {
         let work=FileManager.default.temporaryDirectory.appendingPathComponent("heart-render-"+UUID().uuidString)
         try FileManager.default.createDirectory(at:work,withIntermediateDirectories:true)
         defer { try? FileManager.default.removeItem(at:work) }
-        var args=["-nostdin","-v","error","-ss",String(start),"-protocol_whitelist","file,pipe","-i",e.source]
+        var args=["-nostdin","-v","error","-ss",stamp(start),"-protocol_whitelist","file,pipe","-i",e.source]
         var w=m.width,h=m.height, filters=["scale=\(w):\(h)","setsar=1"]
         var patch: (URL, Int, Int, Double, Double)?
         if let region=e.removal, e.removalEnabled != false {
@@ -158,10 +167,14 @@ enum Renderer {
         let offset=start-e.trimIn
         func title(_ value:String,_ file:String,_ fraction:Double,_ y:String,_ enable:String,_ watermark:Bool=false) throws {
             guard !value.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else {return}
-            let font="/System/Library/Fonts/Supplemental/Arial Bold.ttf"
+            let hook=file=="hook.txt", banner=file=="banner.txt"
+            let bold=(hook ? e.hookBold : e.bannerBold) ?? true, italic=(hook ? e.hookItalic : e.bannerItalic) ?? false
+            let suffix=watermark ? " Bold" : (bold ? " Bold":"")+(italic ? " Italic":"")
+            let font="/System/Library/Fonts/Supplemental/Arial"+suffix+".ttf"
+            let requested=(hook ? e.hookColor : e.bannerColor) ?? ""
+            let color=(!watermark && requested.range(of:"^#[a-fA-F0-9]{6}$",options:.regularExpression) != nil) ? "0x"+String(requested.dropFirst()) : "white"
             let lines=value.components(separatedBy:.newlines)
             let longest=lines.map{($0 as NSString).size(withAttributes:[.font:NSFont.boldSystemFont(ofSize:100)]).width}.max() ?? 1
-            let hook=file=="hook.txt", banner=file=="banner.txt"
             let scale=(hook ? e.hookScale : banner ? e.bannerScale : nil) ?? 1
             let size=max(2,Int(min(Double(w)*fraction*scale,Double(w)*(scale==1 ? 0.87 : 0.98)*100/max(1,longest))))
             try value.write(to:work.appendingPathComponent(file),atomically:true,encoding:.utf8)
@@ -171,7 +184,11 @@ enum Renderer {
             let y=customY.map{"(h-th)*"+String($0)} ?? layer.map{"(h-th)*"+String($0.y)} ?? y
             let enable=layer.map{"between(t,\($0.start-start),\($0.end-start))"} ?? enable
             let x=customX.map{"(w-tw)*"+String($0)} ?? layer.map{"(w-tw)*"+String($0.x)} ?? (watermark ? "w-tw-w*0.04":"(w-tw)/2")
-            filters.append("drawtext=fontfile='\(font)':textfile=\(file):expansion=none:fontsize=\(size):fontcolor=white@\(watermark ? String(max(0.05,min(1,e.watermarkOpacity ?? 0.32))):"1"):borderw=\(watermark ? 0:max(1,size/18)):bordercolor=black@0.8:x=\(x):y=\(y):enable='\(enable)'")
+            let draw="drawtext=fontfile='\(font)':textfile=\(file):expansion=none:fontsize=\(size):fontcolor=\(color)@\(watermark ? String(max(0.05,min(1,e.watermarkOpacity ?? 0.32))):"1"):borderw=\(watermark ? 0:max(1,size/18)):bordercolor=black@0.8"
+            if let layer, !layer.rotateFilter.isEmpty {
+                let key=String(file.prefix(while:{$0 != "."})),bw=max(4,Int(ceil(longest*Double(size)/100))+8),bh=max(4,Int(ceil(Double(lines.count*size)*1.3))+6)
+                filters.append("null[bg_\(key)];color=c=black@0:s=\(bw)x\(bh),format=rgba,\(draw):x=4:y=3\(layer.rotateFilter)[txt_\(key)];[bg_\(key)][txt_\(key)]overlay=x='(W-w)*\(customX ?? layer.x)':y='(H-h)*\(customY ?? layer.y)':enable='\(enable)'")
+            } else {filters.append(draw+":x=\(x):y=\(y):enable='\(enable)'")}
         }
         let hookEnd=e.hook.isEmpty ? 0:e.hookSeconds
         try title(e.hook,"hook.txt",0.065,"h*0.12","lt(t,\(hookEnd-offset))")
@@ -188,14 +205,22 @@ enum Renderer {
         var video="[base]"
         if !e.host.isEmpty {
             let still = ["png","jpg","jpeg","webp","heic"].contains(URL(fileURLWithPath:e.host).pathExtension.lowercased())
-            if !still {args += ["-stream_loop","-1","-ss",String(offset)]}
+            if !still {args += ["-stream_loop","-1","-ss",stamp(offset)]}
             args += ["-protocol_whitelist","file,pipe","-i",e.host]
-            let badge=max(16,Int(Double(min(w,h))*0.21)/2*2)
+            let badge=max(2,Int((Double(min(w,h))/12).rounded())*2)
+            let radius=Double(badge)/2
+            let ring=max(1,Double(badge)*7/180)
+            let distance="hypot(X-\(radius-0.5),Y-\(radius-0.5))"
+            let rim="gte(\(distance),\(radius-ring))"
+            let channels=["r","g","b"].map{"\($0)='if(\(rim),255,\($0)(X,Y))'"}.joined(separator:":")
+            let portraitCrop="crop='min(iw,ih)*0.66':'min(iw,ih)*0.66':'(iw-ow)/2':'ih*0.06'"
+            let alpha="a='if(lt(\(distance),\(radius)),if(\(rim),255,alpha(X,Y)),0)'"
+            let badgeFilter="\(portraitCrop),scale=\(badge):\(badge),setsar=1,format=rgba,geq=\(channels):\(alpha)"
             let layer=e.layers?["host"]
             let x=layer.map{"(W-w)*"+String($0.x)} ?? (e.hostSide=="right" ? "W-w-W*0.04":"W*0.04")
             let y=layer.map{"(H-h)*"+String($0.y)} ?? "H-h-H*0.07"
             let enable=layer.map{":enable='between(t,\($0.start-start),\($0.end-start))'"} ?? ""
-            graph+=";[\(next):v]scale=\(badge):\(badge):force_original_aspect_ratio=decrease,format=rgba[host];[base][host]overlay=x=\(x):y=\(y):eof_action=repeat"+enable+"[branded]"
+            graph+=";[\(next):v]\(badgeFilter)\(layer?.rotateFilter ?? "")[host];[base][host]overlay=x=\(x):y=\(y):eof_action=repeat"+enable+"[branded]"
             video="[branded]"; next+=1
         }
         if let captions=e.captionFile {
@@ -212,12 +237,12 @@ enum Renderer {
         let original = m.audio && !e.mute && (e.music.isEmpty || !e.replaceMusic)
         var originalStream="0:a:0"
         if let backing=e.instrumentalFile, original && !frame {
-            args += ["-ss",String(start),"-i",backing]
+            args += ["-ss",stamp(start),"-i",backing]
             originalStream="\(next):a:0"; next+=1
         }
         var audio:String?
         if !frame && !e.music.isEmpty {
-            args += ["-stream_loop","-1","-ss",String(offset),"-protocol_whitelist","file,pipe","-i",e.music]
+            args += ["-stream_loop","-1","-ss",stamp(offset),"-protocol_whitelist","file,pipe","-i",e.music]
             var envelope=""
             if original, let speech=e.speechSpans, !speech.isEmpty {
                 // FFmpeg changes the bed gain at speech boundaries on the source clock.
@@ -255,7 +280,7 @@ enum Renderer {
         args += ["-filter_complex",graph,"-map",video]
         if let audio {args += ["-map",audio,"-c:a","aac","-b:a","192k"]} else {args += ["-an"]}
         if frame {args += ["-frames:v","1","-f","image2pipe","-vcodec","mjpeg","pipe:1"]}
-        else if let output {args += ["-t",String(length),"-c:v","libx264","-preset","veryfast","-crf","18","-pix_fmt","yuv420p","-movflags","+faststart","-n",output.path]}
+        else if let output {args += ["-t",stamp(length),"-c:v","libx264","-preset","veryfast","-crf","18","-pix_fmt","yuv420p","-movflags","+faststart","-n",output.path]}
         return try run("ffmpeg",args,work)
     }
 }
