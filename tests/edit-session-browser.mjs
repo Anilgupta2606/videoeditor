@@ -34,6 +34,11 @@ try{
  assert.equal(await value('hook'),'Two eel jaws?');assert.equal(await value('banner'),'WATCH THE JAW');
  await click('hookEnabled');assert.equal(await value('hook'),'Two eel jaws?');await click('hookEnabled');
  await evaluate("document.querySelector('nav [data-tool=Titles]').click()");
+ for(const id of ['hookFont','bannerFont']){
+   const fonts=await evaluate('Array.from('+field(id)+'.options,o=>o.value)');
+   for(const face of ['Classic','Anime','Mystery','Cinzel','Georgia','Times New Roman'])assert.ok(fonts.includes(face));
+ }
+ await set('hookFont','Anime');await set('bannerFont','Georgia');
  await click('placeHook');await ready();assert.equal(await evaluate(field('titleBox')+'.hidden'),false);
  async function drag(id,dx,dy){
    const {x,y}=await evaluate("(()=>{const r="+field(id)+".getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
@@ -66,7 +71,7 @@ try{
  await wait(field('status')+'.textContent.includes("Original preview ready")');
  const hasRed=()=>evaluate(`(()=>{const v=document.querySelector('#player'),canvas=document.createElement('canvas');canvas.width=160;canvas.height=240;const c=canvas.getContext('2d');c.drawImage(v,0,0,160,240);const px=c.getImageData(0,0,160,240).data;for(let i=0;i<px.length;i+=4)if(px[i]>150 && px[i+1]<60)return true;return false})()`);
  assert.equal(await hasRed(),false);
- await click('preview');await wait(field('status')+'.textContent.includes("Edited preview ready")');
+ await click('preview');await wait(field('status')+'.textContent.includes("proxy up to 640 px")');
  assert.equal(await hasRed(),true);
  const legacy=path.join(tmp,'old.heartedit');
  fs.writeFileSync(legacy,JSON.stringify({version:1,edit:{hook:'Old project',trimIn:2,trimOut:8}}));
