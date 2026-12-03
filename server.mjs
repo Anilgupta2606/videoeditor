@@ -24,12 +24,14 @@ const port=8937, local='http://127.0.0.1:'+port;
 const allowed=new Set([local,'https://anilgupta2606.github.io']);
 const assets={'/':'index.html','/index.html':'index.html','/edit-session.mjs':'edit-session.mjs','/app.js':'app.js','/studio.css':'studio.css'};
 for(const ext of ['html','css','mjs'])assets['/finishing.'+ext]='finishing.'+ext;
-for(const name of ['sequence','cut-room','titles'])assets['/'+name+'.mjs']=name+'.mjs';
-const types={html:'text/html',css:'text/css',js:'text/javascript',mjs:'text/javascript'};
+for(const name of ['sequence','cut-room','titles','title-fonts'])assets['/'+name+'.mjs']=name+'.mjs';
+for(const name of fs.readdirSync(path.join(root,'fonts')).filter(name=>name.endsWith('.ttf')))assets['/fonts/'+name]='fonts/'+name;
+let fontCatalog;
+const types={ttf:'font/ttf',html:'text/html',css:'text/css',js:'text/javascript',mjs:'text/javascript'};
 const base=fs.mkdtempSync(path.join(os.tmpdir(),'heart-web-studio-'));
 const sessions=new Map();
 let rendering=false;
-const defaults={hookBold:true,bannerBold:true,hookItalic:false,bannerItalic:false,hookColor:"#ffffff",bannerColor:"#ffffff",subscribeStyle:"off",smartCrop:false,duckMusic:false,hostSide:'left',bannerLow:false,source:'',host:'',music:'',hook:'',banner:'',watermark:'',hookSeconds:3,trimIn:0,trimOut:0,musicVolume:.35,mute:false,replaceMusic:false,sharpen:false,grade:'Original',framing:'Original',resolution:'Source',removalStart:0,removalEnd:0,removalEnabled:false,watermarkOpacity:.32};
+const defaults={hookFont:"Classic",bannerFont:"Classic",hookBold:true,bannerBold:true,hookItalic:false,bannerItalic:false,hookColor:"#ffffff",bannerColor:"#ffffff",subscribeStyle:"off",smartCrop:false,duckMusic:false,hostSide:'left',bannerLow:false,source:'',host:'',music:'',hook:'',banner:'',watermark:'',hookSeconds:3,trimIn:0,trimOut:0,musicVolume:.35,mute:false,replaceMusic:false,sharpen:false,grade:'Original',framing:'Original',resolution:'Source',removalStart:0,removalEnd:0,removalEnabled:false,watermarkOpacity:.32};
 const roles={cutaway:['mp4','mov','m4v','mkv','webm'],source:['mp4','mov','m4v','mkv','webm'],host:['png','jpg','jpeg','webp','mp4','mov'],music:['wav','mp3','m4a','aac','flac','ogg']};
 const mime='application/json';
 const invocation=(s,...args)=>{const pending=run(worker,args,{encoding:'buffer',maxBuffer:16*1024*1024,env:{...process.env,STUDIO_WEB:'1'}});
@@ -146,7 +148,7 @@ http.createServer(async(req,res)=>{
     if(req.method==='POST' && route==='/session'){
       if(sessions.size>=64) return reply(429,{error:'Too many open sessions.'});
       const id=randomUUID(),dir=path.join(base,id);fs.mkdirSync(dir);
-      sessions.set(id,{id,dir,files:{},used:Date.now()});return reply(200,{id});
+      sessions.set(id,{id,dir,files:{},used:Date.now()});fontCatalog ||= run(worker,['fonts']).then(r=>JSON.parse(r.stdout)).catch(()=>{fontCatalog=null;return [];});return reply(200,{id,fonts:await fontCatalog});
     }
     const s=sessions.get(req.headers['x-studio-session']);
     if(!s) return reply(401,{error:'Session expired. Reload and choose your files again.'});

@@ -1,3 +1,4 @@
+import {titleFace} from './title-fonts.mjs';
 export function readTitles(markdown){
   const fields=new Map();
   for(const match of markdown.matchAll(/^\*\*([^*\n]+)\*\*[ \t]*\r?\n```[^\n]*\n([\s\S]*?)\r?\n```/gm))fields.set(match[1].toLowerCase(),match[2].trim());
@@ -14,7 +15,7 @@ export function titleLayout($,record,layer){
     const value=$(active).value||active,range=layer(active);
     label.textContent=value;
     const scale=Number($(active+'Scale').value),fraction=active==='hook'?.065:.052;
-    const ctx=document.createElement('canvas').getContext('2d');const weight=$(active+'Bold').checked?'bold':'normal',style=$(active+'Italic').checked?'italic':'normal';ctx.font=style+' '+weight+' 100px Arial';box.style.fontWeight=weight;box.style.fontStyle=style;box.style.color=$(active+'Color').value;
+    const ctx=document.createElement('canvas').getContext('2d');const weight=$(active+'Bold').checked?'bold':'normal',style=$(active+'Italic').checked?'italic':'normal';box.style.fontFamily=JSON.stringify(titleFace($(active+'Font').value,active));ctx.font=style+' '+weight+' 100px '+box.style.fontFamily;box.style.fontWeight=weight;box.style.fontStyle=style;box.style.color=$(active+'Color').value;
     const longest=Math.max(1,...value.split('\n').map(v=>ctx.measureText(v).width));
     box.style.fontSize=Math.max(2,Math.min(width*fraction*scale,width*(scale===1?.87:.98)*100/longest))+'px';
     const x=Number($(active+'X').value),y=Number($(active+'Y').value);

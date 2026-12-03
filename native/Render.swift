@@ -41,6 +41,7 @@ struct Edit: Codable, Equatable {
     var layers:[String:LayerRange]?,musicAutomation:[MusicRange]?,proxy:Bool?,captionPlacement:String?
     var subscribeStyle:String?
     var hookScale:Double?,bannerScale:Double?,hookX:Double?,hookY:Double?,bannerX:Double?,bannerY:Double?
+    var hookFont:String?,bannerFont:String?
     var hookBold:Bool?,bannerBold:Bool?,hookItalic:Bool?,bannerItalic:Bool?,hookColor:String?,bannerColor:String?
     var hostSide:String?, bannerLow:Bool?
     var captionFile: String?, instrumentalFile: String?
@@ -111,6 +112,22 @@ enum Renderer {
         return try run("ffmpeg",["-v","error","-nostdin","-ss",stamp(min(time,max(0,m.duration-0.1))),"-protocol_whitelist","file,pipe","-i",e.source,"-vf","scale=\(w):\(h),setsar=1","-frames:v","1","-f","image2pipe","-vcodec","mjpeg","pipe:1"])
     }
     // Preview and export use the same filter graph. Time is measured on the original source.
+    static func titleFont(_ choice:String,hook:Bool,bold:Bool,italic:Bool)->NSFont {
+        let pairs=["Anime":["Teko-Bold","BarlowCondensed-SemiBold"],"Mystery":["BarlowCondensed-ExtraBold","BarlowSemiCondensed-Medium"],"Cinzel":["Cinzel-Bold","Cinzel-Medium"]]
+        let name=pairs[choice]?[hook ? 0:1] ?? choice
+        let manager=NSFontManager.shared
+        var font:NSFont?
+        if pairs.values.joined().contains(name),let url=Bundle.main.url(forResource:name,withExtension:"ttf",subdirectory:"fonts"),
+           let descriptor=(CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [NSFontDescriptor])?.first {
+            font=NSFont(descriptor:descriptor,size:100)
+        }
+        if font == nil {
+            let traits:NSFontTraitMask=bold ? (italic ? [.boldFontMask,.italicFontMask]:.boldFontMask) : (italic ? .italicFontMask:[])
+            font=manager.font(withFamily:name,traits:traits,weight:bold ? 9:5,size:100) ?? NSFont(name:name,size:100)
+        }
+        return font ?? NSFont.systemFont(ofSize:100)
+    }
+
     static func render(_ e: Edit,_ m: Media, from position: Double, seconds: Double, frame: Bool, output: URL?, progress: URL? = nil) throws -> Data {
         let end=e.trimOut>0 ? min(m.duration,e.trimOut):m.duration
         guard e.trimIn>=0, end-e.trimIn>=0.1 else { throw StudioError("The end must follow the start by at least 0.1 seconds.") }
@@ -174,7 +191,10 @@ enum Renderer {
             let requested=(hook ? e.hookColor : e.bannerColor) ?? ""
             let color=(!watermark && requested.range(of:"^#[a-fA-F0-9]{6}$",options:.regularExpression) != nil) ? "0x"+String(requested.dropFirst()) : "white"
             let lines=value.components(separatedBy:.newlines)
-            let longest=lines.map{($0 as NSString).size(withAttributes:[.font:NSFont.boldSystemFont(ofSize:100)]).width}.max() ?? 1
+            let choice=(hook ? e.hookFont:e.bannerFont) ?? "Classic"
+            let styled = !watermark && choice != "Classic"
+            let face=Self.titleFont(styled ? choice:"Arial",hook:hook,bold:bold,italic:italic)
+            let longest=lines.map{($0 as NSString).size(withAttributes:[.font:face]).width}.max() ?? 1
             let scale=(hook ? e.hookScale : banner ? e.bannerScale : nil) ?? 1
             let size=max(2,Int(min(Double(w)*fraction*scale,Double(w)*(scale==1 ? 0.87 : 0.98)*100/max(1,longest))))
             try value.write(to:work.appendingPathComponent(file),atomically:true,encoding:.utf8)
@@ -184,6 +204,26 @@ enum Renderer {
             let y=customY.map{"(h-th)*"+String($0)} ?? layer.map{"(h-th)*"+String($0.y)} ?? y
             let enable=layer.map{"between(t,\($0.start-start),\($0.end-start))"} ?? enable
             let x=customX.map{"(w-tw)*"+String($0)} ?? layer.map{"(w-tw)*"+String($0.x)} ?? (watermark ? "w-tw-w*0.04":"(w-tw)/2")
+            if styled {
+                let scaled=NSFont(descriptor:face.fontDescriptor,size:CGFloat(size)) ?? face
+                let rgb=UInt32(requested.dropFirst(),radix:16) ?? 0xffffff
+                let ink=NSColor(srgbRed:CGFloat((rgb>>16)&255)/255,green:CGFloat((rgb>>8)&255)/255,blue:CGFloat(rgb&255)/255,alpha:1)
+                var attrs:[NSAttributedString.Key:Any]=[.font:scaled,.foregroundColor:ink,.strokeWidth:-4,.strokeColor:NSColor.black.withAlphaComponent(0.8)]
+                if italic && !NSFontManager.shared.traits(of:face).contains(.italicFontMask){attrs[.obliqueness]=0.22}
+                if bold && !NSFontManager.shared.traits(of:face).contains(.boldFontMask){attrs[.expansion]=0.035}
+                let text=NSAttributedString(string:value,attributes:attrs), box=text.size(), pad=CGFloat(size)*0.22+2
+                let width=max(2,Int(ceil(box.width+pad*2))),height=max(2,Int(ceil(box.height+pad*2)))
+                guard let bitmap=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:width,pixelsHigh:height,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0),let context=NSGraphicsContext(bitmapImageRep:bitmap) else {throw StudioError("Could not draw the title.")}
+                NSGraphicsContext.saveGraphicsState();NSGraphicsContext.current=context
+                text.draw(at:NSPoint(x:pad,y:pad));NSGraphicsContext.restoreGraphicsState()
+                let key=hook ? "hook":"banner"
+                guard let png=bitmap.representation(using:.png,properties:[:]) else {throw StudioError("Could not encode the title.")}
+                try png.write(to:work.appendingPathComponent(key+".png"))
+                let px="(W-w)*"+String(customX ?? layer?.x ?? 0.5)
+                let py=(customY ?? layer?.y).map{"(H-h)*"+String($0)} ?? y.replacingOccurrences(of:"h*",with:"H*")
+                filters.append("null[bg_\(key)];movie=\(key).png,format=rgba\(layer?.rotateFilter ?? "")[txt_\(key)];[bg_\(key)][txt_\(key)]overlay=x='\(px)':y='\(py)':enable='\(enable)'")
+                return
+            }
             let draw="drawtext=fontfile='\(font)':textfile=\(file):expansion=none:fontsize=\(size):fontcolor=\(color)@\(watermark ? String(max(0.05,min(1,e.watermarkOpacity ?? 0.32))):"1"):borderw=\(watermark ? 0:max(1,size/18)):bordercolor=black@0.8"
             if let layer, !layer.rotateFilter.isEmpty {
                 let key=String(file.prefix(while:{$0 != "."})),bw=max(4,Int(ceil(longest*Double(size)/100))+8),bh=max(4,Int(ceil(Double(lines.count*size)*1.3))+6)

@@ -144,3 +144,9 @@ The monitor opens on an **Edited frame**. Picture changes including Sharpen and 
 In **Layers**, select Host, Subscribe sticker, Closing badge, Hook, Banner or Watermark text. Click **Move or rotate on monitor**, drag the label to reposition, or drag its ↻ handle to rotate. Release to render the result. Use the Rotation field for an exact angle. The tool seeks inside the selected overlay’s active interval. Watermark removal uses a rectangular source selection. In **Titles**, each text overlay has independent Bold, Italic and Color settings. In **Finishing timeline**, Shift-drag a selected visual layer on the monitor to rotate it.
 
 When the main edit changes after Finishing was opened, reopening it offers to rebuild from the current edit. Save finishing-only work before rebuilding. Cancel resumes the previous finishing session.
+
+### Choosing a hook or banner typeface
+
+In **Titles**, each layer has its own **Text style** menu. Choose Classic, Anime, Mystery or Cinzel to use the HEART hook or banner face for that preset. You can also choose an individual bundled face or a font family installed on the connected Mac. Bold, italic and color are separate controls. The font selection travels with saved edits and into Finishing.
+
+**Picture → Sharpen detail** applies an unsharp mask on export. With **Original** framing, Full HD scales the shorter edge to 1080 pixels and 4K to 2160 while keeping the aspect ratio. The edited playback proxy fits inside 640 × 640 for speed. Use the exported file to judge detail at full size.

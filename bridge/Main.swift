@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import FoundationModels
 import NaturalLanguage
 
@@ -7,6 +8,9 @@ import NaturalLanguage
         do {
             let args=Array(CommandLine.arguments.dropFirst())
             guard let mode=args.first else {throw StudioError("Missing operation.")}
+            if mode=="fonts" {
+                FileHandle.standardOutput.write(try JSONEncoder().encode(NSFontManager.shared.availableFontFamilies.sorted()));return
+            }
             if mode=="language" {
                 let rows=try JSONDecoder().decode([String].self,from:Data(args[1].utf8))
                 let codes=rows.map{NLLanguageRecognizer.dominantLanguage(for:$0)?.rawValue ?? "und"}

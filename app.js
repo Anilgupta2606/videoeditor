@@ -1,7 +1,10 @@
+import {fontOptions,titleFace} from './title-fonts.mjs';
 import {readTitles,titleLayout} from './titles.mjs';
 import {cutRoom} from './cut-room.mjs';
 import {restoreEdit,brandSettings,overlaySpans,focusCorrection} from './edit-session.mjs';
 const $=id=>document.getElementById(id);
+let macFonts=[];
+for(const role of ['hook','banner'])fontOptions($(role+'Font'),[],true);
 const api='http://127.0.0.1:8937';
 let session='',loaded=false,busy=false,mode='',sourceName='',resultURL='',frameURL='',anchor;
 let bundleURL="",exportURL="",exportEdit=null,focusOverrides=[];
@@ -91,7 +94,7 @@ function settings(){
   for(const id of ['trimIn','trimOut','hookSeconds','removalStart','removalEnd','musicVolume','position'])s[id]=Number($(id).value);
   for(const id of ['mute','replaceMusic','sharpen','aiFill','captions','muteVoice','smartCrop','duckMusic','bannerLow'])s[id]=$(id).checked;
   for(const key of ['hook','banner']){
-    s[key+'Enabled']=$(key+'Enabled').checked;for(const style of ['Bold','Italic'])s[key+style]=$(key+style).checked;s[key+'Color']=$(key+'Color').value;
+    s[key+'Enabled']=$(key+'Enabled').checked;for(const style of ['Bold','Italic'])s[key+style]=$(key+style).checked;s[key+'Font']=$(key+'Font').value;s[key+'Color']=$(key+'Color').value;
     for(const suffix of ['Scale','X','Y'])s[key+suffix]=Number($(key+suffix).value);
   }
   s.useDefaultHost=$('useDefaultHost').checked && !$('useDefaultHost').disabled;s.postText=$('postText').value;
@@ -256,7 +259,7 @@ async function renderEdit(name,edit,autoplay=true){
   if(edit.fullTimeline)return blob;
   if(resultURL && resultURL!==exportURL)URL.revokeObjectURL(resultURL);resultURL=URL.createObjectURL(blob);
   $('surface').hidden=true;$('player').dataset.original=String(edit.original===true);$('player').src=resultURL;$('player').hidden=false;
-  if(name==='preview'){if(autoplay)await $('player').play().catch(()=>{});status((edit.original?'Original preview ready.':'Edited preview ready.')+captionNote);}
+  if(name==='preview'){if(autoplay)await $('player').play().catch(()=>{});status((edit.original?'Original preview ready.':'Edited playback ready · proxy up to 640 px. Export uses your selected resolution.')+captionNote);}
   else{$('findings').replaceChildren();$('analysisInfo').textContent='';if(exportURL)URL.revokeObjectURL(exportURL);exportURL=resultURL;exportEdit=structuredClone(edit);const a=$('download');a.href=resultURL;a.download=sourceName.replace(/\.[^.]+$/,'')+'.edited.mp4';a.hidden=false;
     const bundle=$('downloadBundle');bundle.hidden=true;
     if(bundleURL){URL.revokeObjectURL(bundleURL);bundleURL='';}
@@ -461,7 +464,7 @@ let autosaveTimer;
 $('controls').addEventListener('input',()=>{clearTimeout(autosaveTimer);autosaveTimer=setTimeout(()=>{if(!busy && loaded)room.record();},600);});
 $('controls').addEventListener('change',()=>{if(!busy && loaded)room.record();});
 lock(false);
-try{session=(await(await post('/session',{})).json()).id;status('Connected to your Mac.');lock(false);}
+try{const connected=await(await post('/session',{})).json();session=connected.id;macFonts=connected.fonts||[];for(const role of ['hook','banner'])fontOptions($(role+'Font'),macFonts,true);status('Connected to your Mac.');lock(false);}
 catch{status('Studio could not reach the Mac bridge. Allow local network access, or open the local editor.');$('localEditor').hidden=location.origin===api;}
 
 let finishingData,finishingKey;
@@ -479,7 +482,7 @@ $('finish').onclick=()=>act(async()=>{
       const r=proj.layers[key],handoff=edit.trimIn+(edit.hookEnabled&&edit.hook?edit.hookSeconds:0);
       const start=Math.max(edit.trimIn,r?.start??(key==='hook'?edit.trimIn:handoff));
       const stop=Math.min(end,r?.end??(key==='hook'?handoff:end));
-      if(stop>start)titles.push({name:key,words:edit[key],bold:edit[key+'Bold'],italic:edit[key+'Italic'],fill:edit[key+'Color'],rotation:r?.rotation||0,at:start-edit.trimIn,length:stop-start,size:(key==='hook'?6.5:5.2)*edit[key+'Scale'],x:edit[key+'X']>=0?edit[key+'X']:r?.x??.5,y:edit[key+'Y']>=0?edit[key+'Y']:r?.y??(key==='banner'&&edit.bannerLow?.72:.14)});
+      if(stop>start)titles.push({name:key,words:edit[key],font:titleFace(edit[key+'Font'],key),bold:edit[key+'Bold'],italic:edit[key+'Italic'],fill:edit[key+'Color'],rotation:r?.rotation||0,at:start-edit.trimIn,length:stop-start,size:(key==='hook'?6.5:5.2)*edit[key+'Scale'],x:edit[key+'X']>=0?edit[key+'X']:r?.x??.5,y:edit[key+'Y']>=0?edit[key+'Y']:r?.y??(key==='banner'&&edit.bannerLow?.72:.14)});
     }
     const cues=room.renderFields().editedCues;
     if(edit.captions&&cues)for(const c of cues){
@@ -488,7 +491,7 @@ $('finish').onclick=()=>act(async()=>{
     }
     video=await renderEdit('preview',{...edit,captions:edit.captions&&!cues,hook:'',banner:'',fullTimeline:true,position:edit.trimIn},false);
   }
-  finishingData={type:'finish-open',video,titles,markdown:$('postText').value,name:sourceName+'.mp4'};
+  finishingData={type:'finish-open',fonts:macFonts,video,titles,markdown:$('postText').value,name:sourceName+'.mp4'};
   finishingKey=key;dialog.showModal();frame.src='./finishing.html';status('Finishing timeline ready.');
 });
 window.addEventListener('message',e=>{
@@ -497,7 +500,7 @@ window.addEventListener('message',e=>{
   if(e.data.type==='finish-close')$('finishDialog').close();
 });
 
-for(const id of ['sharpen','resolution','grade','framing','hostSide','useDefaultHost','subscribeStyle','hookBold','hookItalic','hookColor','bannerBold','bannerItalic','bannerColor']){
+for(const id of ['sharpen','resolution','grade','framing','hostSide','useDefaultHost','subscribeStyle','hookFont','bannerFont','hookBold','hookItalic','hookColor','bannerBold','bannerItalic','bannerColor']){
   $(id).addEventListener('change',()=>act(async()=>{await showFrame();status('Picture and overlays applied · '+$('resolution').value+' resolution'+($('sharpen').checked?' · sharpened':''));}));
 }
 $('saveLayer').addEventListener('click',()=>setTimeout(()=>{if(!busy)act(()=>showFrame());},0));

@@ -1,3 +1,4 @@
+import {fontOptions,bundledFaces} from './title-fonts.mjs';
 const $ = (id) => document.getElementById(id),
   screen = $('screen'),
   ctx = screen.getContext('2d'),
@@ -1031,6 +1032,8 @@ button('close', () => {
   parent === window ? location.assign('./') : parent.postMessage({ type: 'finish-close' }, location.origin);
 });
 async function initialize(data) {
+  fontOptions($('font'),data.fonts||[]);
+  await Promise.all((data.titles||[]).filter(t=>bundledFaces.includes(t.font)).map(t=>document.fonts.load('16px '+JSON.stringify(t.font))));
   if (data.video) {
     const file = new File([data.video], data.name || 'Studio edit.mp4', { type: 'video/mp4' });
     await addAsset(await ingest(file, false), 0);
