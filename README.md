@@ -4,6 +4,8 @@
 
 Install the rendering bridge once on the Mac where you edit. The GitHub Pages site contains the interface. Imported media, previews and exports are processed on the Mac. The browser may ask for local network access.
 
+[HEART Studio Help](./HELP.md) covers each editing panel, common workflows and troubleshooting.
+
 ## Install
 
 Requires macOS 26+, Xcode command-line tools, Node.js, Python 3 and Homebrew FFmpeg with drawtext and delogo.

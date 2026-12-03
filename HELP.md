@@ -1,0 +1,112 @@
+# HEART Studio Help
+
+[Open HEART Studio](https://anilgupta2606.github.io/videoeditor/) · [Open directly on your Mac](http://127.0.0.1:8937/)
+
+## Make your first Short
+
+1. Click **Import video**, or expand **Import from a link** and paste a public Instagram Reel, YouTube video or YouTube Shorts URL.
+2. Open **Titles**. Review the suggested opening hook and banner. Edit either line, choose another pair, or switch each overlay off independently.
+3. In **Picture**, choose **9:16 fit** to keep the full frame or **9:16 fill** to crop to vertical. Set the trim start and end.
+4. In **Brand**, check the host, watermark and **Like and subscribe** settings. In **Sound**, enable captions or add music.
+5. Click **Play edited preview**. Move the playhead and preview again to check later sections. **Compare at playhead** switches between the source and edited frames.
+6. Click **Export MP4**, then **Download video + post.md (ZIP)**. Unzip it to get the edited MP4 and the publishing text as it appeared at export. **Download edited MP4** is also available. Open **YouTube** for the publishing details and thumbnail.
+
+## Import and publishing drafts
+
+| I have… | What to do |
+| --- | --- |
+| A video on my Mac | Choose MP4, MOV, M4V, MKV or WebM. Each source import starts a fresh edit. |
+| A video and its `post.md` | Select both files in the same import, or use **YouTube → Open accompanying post.md**. Studio keeps the full document. |
+| A video from a HEART project | Select the video. Studio checks Downloads and folders under Movies/AI Videos for an exact content match before loading a sidecar. If automatic matching is ambiguous, open the Markdown yourself. |
+| A public Reel or YouTube link | Paste the link under **Import from a link** and click **Import link**. The Mac needs yt-dlp. If the platform restricts the download, import your local copy. |
+
+When a publishing document already contains HEART hook and banner blocks, Studio fills the matching text fields. For missing titles, Studio samples the video, looks for visible details and on-screen text, and uses available speech transcription. Apple Intelligence applies HEART’s publishing rules locally. Suggestions depend on what those samples reveal. If Studio cannot identify enough evidence, you can type the title overlays yourself.
+
+A generated draft appears in the **YouTube** tab. Studio keeps the generated Markdown out of browser autosave. **Save post.md** downloads it explicitly. **Save edits** can also include the publishing text in your project file.
+
+## Picture and preview
+
+| Control | How to use it |
+| --- | --- |
+| **Start / End** | Enter seconds on the current sequence timeline. Leave the end at zero or empty to use the remaining duration. |
+| **Format** | **Original** keeps the aspect ratio. **9:16 fit** keeps the full picture with padding as needed. **9:16 fill** crops the picture to fill the frame. |
+| **Draw crop** | Drag a rectangle on the source frame. **Clear crop** removes it. A drawn crop takes precedence over tracking. |
+| **Follow subject in 9:16 fill** | Follows sampled positions. For a correction, scrub to the problem frame, click **Set subject at playhead**, then click the subject. |
+| **Resolution** | Choose Source, Full HD or 4K. Higher output resolutions upscale the picture. |
+| **Color grade** | Choose Original, Vivid, Warm, Cool, Brighten, Contrast, Monochrome, Vignette or Denoise. **Sharpen detail** can be combined with a grade. |
+| **Play edited preview** | Renders up to six seconds from the playhead. Click an overlay on the timeline to preview its section. |
+| **Compare at playhead** | Compare the original and edited picture at the same time. Use this after cropping, grading or placing an overlay. |
+| **Cancel** | Stops an active operation. Wait for the status to update before retrying. |
+
+## Titles and overlays
+
+| I want to… | What to do |
+| --- | --- |
+| Try a different hook and banner | Click **Suggest other titles from footage** and select a pair. The button uses the imported footage. The **Topic** field is also available for music suggestions and HEART export review. |
+| Change the words or skip an overlay | Edit **Opening hook** or **Banner after hook**. Uncheck **Use hook** or **Use banner** to keep the words available while omitting the overlay. |
+| Change when the banner appears | Set **Hook duration**. By default, the banner follows the hook. If the hook is off, the banner starts immediately. Use **Layers** for custom timing. |
+| Move or resize the text | Click **Place hook in preview** or **Place banner in preview**. Drag the text to position it and drag the arrow to resize it. You can also use **Text size**. **Place banner lower** sets the lower default position. |
+| Set exact overlay timing | In **Layers**, select an overlay, enter **From** and **Until** in sequence seconds, then click **Apply layer**. For supported overlays, enter normalized positions from 0 to 1 or click **Place on monitor** and pick a point. **Restore automatic timing** clears the layer override. Draw the watermark removal region in **Brand**. |
+
+**Example.** To show a hook for two seconds and then keep the banner on screen, enable both overlays and set **Hook duration** to `2`. Preview from the start to check the changeover.
+
+## Brand
+
+| Feature | How it works |
+| --- | --- |
+| **Host** | Studio uses your existing HEART commentary picture when available. Turn it off with the checkbox. A custom host picture or clip takes precedence. Choose **Left** or **Right** for the default corner. Recent pictures are available in this browser. |
+| **Channel presets** | Select Anime or Mystery. **Save branding** stores the current branding for that channel. **Apply branding** recalls it, and **Reuse previous branding** carries branding from the previous edit. |
+| **Like and subscribe** | Choose **Off**, **Animated sticker only**, the **Copyshort** closing badge, or **Both**. The sticker needs at least 9 seconds of trimmed footage. The closing badge needs at least 6 seconds and normally appears for the final 1.8 seconds. **Preview like and subscribe** jumps to the first eligible overlay. |
+| **Add a watermark** | Enter **Watermark text** and adjust **Watermark opacity**. Use **Layers** to change its timing and position. |
+| **Remove a watermark** | Scrub to a clear frame, click **Draw area**, and drag a rectangle around the mark. Enter the time range and click **Apply selected area and times**. Leave **Until** empty for the rest of the video. Use **AI fill on this Mac** if installed, or use the standard removal filter. Preview to check the result as the background moves. |
+
+## Sequence and transcript
+
+| I want to… | What to do |
+| --- | --- |
+| Cut or rearrange shots | In **Sequence**, move the playhead and click **Split at playhead**. Select a shot to delete it or move it earlier or later. You can also drag shots in the strip. |
+| Join videos or add B-roll | Choose **Add video**. **Insert after selected shot** joins the clips. **Cover selected shot, keep its audio** uses the new picture over the selected shot’s sound. **Remove cutaway picture** clears the cover. The first clip sets the sequence canvas and cadence. |
+| Change the opening | Use **Use next 2 seconds as cold open** to move the opening window at the playhead to the front. In **Transcript**, **Move sentence to opening** uses a spoken cue as the opening instead. |
+| Adjust an individual shot | Set source in/out, speed from 0.5× to 2×, zoom from/to and zoom center. Set exposure, temperature, saturation and grade strength, or click **Suggest shot color**. Adjust source and music gain and fades, then click **Apply shot settings**. |
+| Edit captions | In **Transcript**, click **Transcribe selected shot’s source**. Choose a cue, play its context, edit wording or times, and click **Save cue**. You can add, split or delete individual captions. |
+| Cut using speech | **Remove from sequence** cuts the media covered by a cue. **Delete caption only** keeps the media. Choose a detected pause and use **Shorten pause to 0.2 s** to tighten it. |
+| Use bilingual captions | Enter a **Second language** and use **Translate captions**, or edit the translation manually. Choose the Anime or Mystery dictionary for spelling corrections, one per line. Use **Download sequence SRT** for a separate subtitle file. |
+
+## Sound and captions
+
+- **Keep the original and add music.** Choose a music file, set **Music volume**, and enable **Lower added music during speech** if dialogue needs more space.
+- **Replace the original.** Add a music file and enable **Replace original audio**. Use **Mute original audio** when you want to silence the source. **Remove voice, keep background** attempts to isolate and remove vocals while retaining other sound.
+- **Caption original speech.** Enable it to burn captions into the video, including when the original audio is muted or replaced. Choose **HEART with Studio fallback** or **Studio plain captions**. HEART offers Classic, Karaoke, Pop, Boxed and Minimal, with bottom, middle or top placement. Studio reports the engine it used.
+- **Check levels and fades.** Choose the current draft mix, source, dialogue, music or last export under **Measure audio** and click **Show waveform & loudness**. The fade controls apply to the selected shot.
+- **Find music ideas.** Choose a country and click **Suggest a chart song**. It pulls from Apple’s chart for that country. Import a music file separately to use it in your edit.
+
+## Analyze, export and publish
+
+| Stage | What to use |
+| --- | --- |
+| Before editing | **Analyze → Analyze imported footage** shows sampled scene changes, speech, silence, peaks and possible openings. Click findings to play their timestamps. Preview or apply a suggested change when available. |
+| After editing | **Export MP4** renders the full edit. **Analyze → Review last export** checks the rendered footage for issues such as overlay collisions, lettering, silence and peaks. |
+| Get a second review | **YouTube → Review last export with HEART AI** uses the Mac’s HEART helper and sampled evidence from the finished export. |
+| Prepare upload text | In **YouTube**, choose **Footage only**, **Anime** or **Mystery** for the channel reference. Click **Draft title, description & tags**. The latest export supplies the footage when available. Channel examples provide historical context. Use **Copy all post details** or **Save post.md**. |
+| Prepare a Short and thumbnail | **Make a 9:16 Short** sets vertical fill from the playhead and limits the selected range to up to 180 seconds. **Save playhead thumbnail** saves the source frame as a JPEG. Upload the finished file and paste the publishing details in YouTube Studio yourself. |
+
+## Save and resume an edit
+
+- **Undo / Redo** keeps up to 40 editing states for the active project.
+- **Sequence → Opening versions** saves A and B in this browser. Select a slot and use **Open & preview** to compare.
+- **Picture → Save edits** downloads a `.heartedit` project with settings and media references. Keep the original clips, host and music. To reopen it, import the primary source, click **Load edits**, then use **Sequence → Relink media** for any files Studio requests.
+- **Sequence → Recover autosave for this source** restores edits saved in this browser. Import the same primary video first. **Cancel project restore** exits a pending relink.
+
+## Setup and troubleshooting
+
+The web page connects to a rendering service on the Mac at port 8937. The Mac processes imported videos, previews and exports. See the project README for installation and dependencies. [Install the Mac bridge](./README.md#install)
+
+| If you see… | Check this |
+| --- | --- |
+| **Connecting to your Mac** or a bridge error | Run `./install.sh` from the Studio checkout to install or restart the Mac bridge. Allow local network access in your browser, or open the local editor. |
+| **No useful hook or banner** | Check the Titles status. Apple Intelligence must be enabled for automatic writing. A silent, dark or ambiguous clip may supply too little evidence. Import a matching `post.md` or enter your own overlay text. |
+| **Captions or voice removal unavailable** | Install Whisper and the local audio tools using the README’s instructions and `./install-audio.sh`. |
+| **AI fill unavailable** | Set up the optional local inpainting tools with `native/install-fill.sh`. |
+| **No default host** | Create your HEART commentary host with `/commentary host` in HEART AI, then import a video again, or pick a custom picture. |
+| **Missing sticker or badge** | Check the selected style, trimmed length and layer timing. Scrub near the end for the closing badge. |
+| **HEART review unavailable** | Check that the HEART AI helper is running and that Studio has a completed export. The Analyze tab also has a local export review. |

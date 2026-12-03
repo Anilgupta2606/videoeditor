@@ -4,7 +4,7 @@ import {restoreEdit,brandSettings,overlaySpans,focusCorrection} from './edit-ses
 const $=id=>document.getElementById(id);
 const api='http://127.0.0.1:8937';
 let session='',loaded=false,busy=false,mode='',sourceName='',resultURL='',frameURL='',anchor;
-let exportURL="",exportEdit=null,focusOverrides=[];
+let bundleURL="",exportURL="",exportEdit=null,focusOverrides=[];
 let room,currentMusic=null;const previewCache=new Map();
 let duration=0,currentHost=null,previousBrand=null,assetRevision=0,compareState=null;
 let suggestedPairs=[],internalDraft='';
@@ -125,8 +125,8 @@ for(const val of ['Original','Vivid','Warm','Cool','Brighten','Contrast','Monoch
 async function installSource(info,name,file=null){
     previewCache.clear();currentMusic=null;internalDraft='';suggestedPairs=[];$('titleChoices').replaceChildren();$('titleNote').textContent='';
 
-    for(const url of new Set([resultURL,exportURL]))if(url)URL.revokeObjectURL(url);
-    resultURL=exportURL='';exportEdit=null;focusOverrides=[];$('findings').replaceChildren();$('analysisInfo').textContent='';$('postText').value='';$('feedback').textContent='';$('channelInfo').textContent='';
+    for(const url of new Set([resultURL,exportURL,bundleURL]))if(url)URL.revokeObjectURL(url);
+    bundleURL=resultURL=exportURL='';$('downloadBundle').hidden=true;exportEdit=null;focusOverrides=[];$('findings').replaceChildren();$('analysisInfo').textContent='';$('postText').value='';$('feedback').textContent='';$('channelInfo').textContent='';
     if(loaded)previousBrand={fields:brandSettings(settings()),host:currentHost};
     currentHost=null;assetRevision++;fillControls(restoreEdit());
     for(const id of ['host','music','loadEdit','videoURL'])$(id).value='';
@@ -231,6 +231,7 @@ for(const name of ['preview','export'])$(name).onclick=()=>act(()=>renderEdit(na
 async function renderEdit(name,edit,autoplay=true){
   layout.close();resetComparison();mode='';anchor=null;
   edit={...edit,...(edit.original?{}:room.renderFields()),proxy:name==='preview' && autoplay && !edit.original};
+  const markdown=edit.postText;
   delete edit.postText;
   const cacheKey=JSON.stringify([assetRevision,edit]);
   let blob=name==='preview'?previewCache.get(cacheKey):null;
@@ -249,7 +250,17 @@ async function renderEdit(name,edit,autoplay=true){
   if(resultURL && resultURL!==exportURL)URL.revokeObjectURL(resultURL);resultURL=URL.createObjectURL(blob);
   $('surface').hidden=true;$('player').dataset.original=String(edit.original===true);$('player').src=resultURL;$('player').hidden=false;
   if(name==='preview'){if(autoplay)await $('player').play().catch(()=>{});status((edit.original?'Original preview ready.':'Edited preview ready.')+captionNote);}
-  else{$('findings').replaceChildren();$('analysisInfo').textContent='';if(exportURL)URL.revokeObjectURL(exportURL);exportURL=resultURL;exportEdit=structuredClone(edit);const a=$('download');a.href=resultURL;a.download=sourceName.replace(/\.[^.]+$/,'')+'.edited.mp4';a.hidden=false;status('Export ready to save.'+captionNote);}
+  else{$('findings').replaceChildren();$('analysisInfo').textContent='';if(exportURL)URL.revokeObjectURL(exportURL);exportURL=resultURL;exportEdit=structuredClone(edit);const a=$('download');a.href=resultURL;a.download=sourceName.replace(/\.[^.]+$/,'')+'.edited.mp4';a.hidden=false;
+    const bundle=$('downloadBundle');bundle.hidden=true;
+    if(bundleURL){URL.revokeObjectURL(bundleURL);bundleURL='';}
+    if(markdown?.trim()){
+      status('Packaging the video and post.md…');
+      const response=await post('/export-package',{markdown});
+      bundleURL=URL.createObjectURL(await response.blob());bundle.href=bundleURL;
+      bundle.download=a.download.replace(/\.mp4$/i,'.zip');bundle.hidden=false;
+      status('Video and post.md ready to download.'+captionNote);
+    }else status('MP4 ready. Add publishing text in YouTube and export again to include post.md.'+captionNote);
+  }
 }
 $('cancel').onclick=async()=>{try{await post('/cancel',{});status('Cancellation requested.');}catch(e){status(e.message);}};
 for(const id of ['removalStart','removalEnd'])$(id).oninput=()=>{removalApplied=false;status('Press Apply to use the new range.');};

@@ -179,6 +179,19 @@ http.createServer(async(req,res)=>{
         }catch(e){fs.rmSync(dest,{force:true});throw e;}
       }
       const opts=await json(req);
+      if(route==='/export-package'){
+        if(!s.lastExport || typeof opts.markdown!=='string' || !opts.markdown.trim())throw Error('Export a video and provide its publishing document.');
+        const dir=fs.mkdtempSync(path.join(s.dir,'package-'));
+        try{
+          fs.linkSync(s.lastExport.file,path.join(dir,'edited.mp4'));
+          fs.writeFileSync(path.join(dir,'post.md'),opts.markdown,'utf8');
+          await run('/usr/bin/zip',['-q','-0','bundle.zip','edited.mp4','post.md'],{cwd:dir,signal:s.abort.signal});
+          const archive=path.join(dir,'bundle.zip');
+          res.writeHead(200,{'content-type':'application/zip','content-length':fs.statSync(archive).size});
+          await pipeline(fs.createReadStream(archive),res,{signal:s.abort.signal});
+        }finally{fs.rmSync(dir,{recursive:true,force:true});}
+        return;
+      }
       if(route==='/import-link' || route==='/youtube'){
         const link=importLink(String(opts.link || ''));
         const bin=[path.join(root,'.build/tools/bin/yt-dlp'),'/opt/homebrew/bin/yt-dlp','/usr/local/bin/yt-dlp'].find(file=>fs.existsSync(file));
