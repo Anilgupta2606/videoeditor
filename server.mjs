@@ -4,7 +4,7 @@ import {conform,soundMetrics,shotGrade} from './bridge/sequence.mjs';
 import {srt} from './sequence.mjs';
 import {withinTrim,focusLimit} from './edit-session.mjs';
 import {analyze,report,evidence,speechWindows,openingSuggestions,transcriptFor} from './bridge/footage.mjs';
-import {prepareAudio,chart,correctedCaptions} from './bridge/audio.mjs';
+import {task,prepareAudio,chart,correctedCaptions} from './bridge/audio.mjs';
 import {importLink} from './import-link.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -23,6 +23,7 @@ const worker=path.join(root,'.build/StudioWorker.app/Contents/MacOS/StudioWorker
 const port=8937, local='http://127.0.0.1:'+port;
 const allowed=new Set([local,'https://anilgupta2606.github.io']);
 const assets={'/':'index.html','/index.html':'index.html','/edit-session.mjs':'edit-session.mjs','/app.js':'app.js','/studio.css':'studio.css'};
+for(const ext of ['html','css','mjs'])assets['/finishing.'+ext]='finishing.'+ext;
 for(const name of ['sequence','cut-room','titles'])assets['/'+name+'.mjs']=name+'.mjs';
 const types={html:'text/html',css:'text/css',js:'text/javascript',mjs:'text/javascript'};
 const base=fs.mkdtempSync(path.join(os.tmpdir(),'heart-web-studio-'));
@@ -148,6 +149,22 @@ http.createServer(async(req,res)=>{
     s.busy=true;s.cancelled=false;s.abort=new AbortController();
     let background=false;
     try{
+      if(route==='/finish-delivery'){
+        const input=path.join(s.dir,randomUUID()+'.capture'),dest=path.join(s.dir,randomUUID()+'.mp4');
+        let size=0,complete=false;
+        try{
+          await pipeline(req,new Transform({transform(chunk,enc,cb){size+=chunk.length;cb(size>4*1024**3?Error('Maximum capture is 4 GB.'):null,chunk);}}),fs.createWriteStream(input,{flags:'wx'}),{signal:s.abort.signal});
+          const ff=['/opt/homebrew/bin/ffmpeg','/usr/local/bin/ffmpeg'].find(f=>fs.existsSync(f));
+          const args=['-v','error','-nostdin','-protocol_whitelist','file,pipe','-format_whitelist','mov,webm,matroska','-i',input,'-map','0:v:0','-map','0:a:0?','-vf','pad=ceil(iw/2)*2:ceil(ih/2)*2','-c:v','libx264','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-c:a','aac'];
+          if(url.searchParams.get('normalize')==='1')args.push('-af','loudnorm=I=-16:TP=-1.5:LRA=11','-ar','48000');
+          await task(s,ff,[...args,'-movflags','+faststart',dest]);
+          res.writeHead(200,{'content-type':'video/mp4','content-length':fs.statSync(dest).size});
+          await pipeline(fs.createReadStream(dest),res,{signal:s.abort.signal});
+          if(s.finishingExport)fs.rmSync(s.finishingExport,{force:true});
+          s.finishingExport=dest;complete=true;
+        }finally{fs.rmSync(input,{force:true});if(!complete)fs.rmSync(dest,{force:true});}
+        return;
+      }
       if(route==='/file'){
         const role=url.searchParams.get('role'), ext=url.searchParams.get('ext');
         if(!Object.hasOwn(roles,role) || !roles[role].includes(ext)) throw Error('Unsupported media format.');
@@ -180,10 +197,11 @@ http.createServer(async(req,res)=>{
       }
       const opts=await json(req);
       if(route==='/export-package'){
-        if(!s.lastExport || typeof opts.markdown!=='string' || !opts.markdown.trim())throw Error('Export a video and provide its publishing document.');
+        const exported=opts.finishing===true?s.finishingExport:s.lastExport?.file;
+        if(!exported || typeof opts.markdown!=='string' || !opts.markdown.trim())throw Error('Export a video and provide its publishing document.');
         const dir=fs.mkdtempSync(path.join(s.dir,'package-'));
         try{
-          fs.linkSync(s.lastExport.file,path.join(dir,'edited.mp4'));
+          fs.linkSync(exported,path.join(dir,'edited.mp4'));
           fs.writeFileSync(path.join(dir,'post.md'),opts.markdown,'utf8');
           await run('/usr/bin/zip',['-q','-0','bundle.zip','edited.mp4','post.md'],{cwd:dir,signal:s.abort.signal});
           const archive=path.join(dir,'bundle.zip');
@@ -363,7 +381,7 @@ http.createServer(async(req,res)=>{
         edit.proxy=route==='/preview'&&opts.proxy===true;
         fs.writeFileSync(cfg,JSON.stringify(edit));
         fs.writeFileSync(progress,'Rendering edited video…');
-        await invocation(s,route==='/mix-check'?'export':route.slice(1),cfg,at,dest,progress);
+        await invocation(s,route==='/mix-check'||(route==='/preview'&&opts.fullTimeline===true)?'export':route.slice(1),cfg,at,dest,progress);
         if(route==='/mix-check')s.mixMeter=await soundMetrics(s,dest);
         if(route==='/export' && !s.cancelled){
           const probe=path.join(s.dir,'export-probe.json');

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Finishing timeline · HEART Studio</title>
+    <link rel="stylesheet" href="./studio.css" />
+    <link rel="stylesheet" href="./finishing.css" />
+  </head>
+  <body>
+    <header>
+      <strong>HEART Studio · Finishing timeline</strong
+      ><button id="saveProject">Save finishing project</button
+      ><button id="restoreProject">Open saved project</button><button id="close">Back to Studio</button>
+    </header>
+    <main>
+      <section>
+        <canvas id="screen" width="720" height="1280" aria-label="Live composition"></canvas>
+        <div class="tools">
+          <button id="play">Play / pause</button><button id="prev">−1 frame</button
+          ><button id="next">+1 frame</button><output id="clock">0.00 s</output
+          ><label
+            >Frame rate<select id="fps">
+              <option>30</option>
+              <option>24</option>
+              <option>25</option>
+              <option>60</option>
+            </select></label
+          ><label>Timeline zoom<input id="zoom" type="range" min="1" max="12" value="1" /></label
+          ><label><input id="snap" type="checkbox" checked />Snap to edges and markers</label
+          ><button id="beats">Find audio markers</button><button id="marker">Mark beat / cue</button>
+        </div>
+        <div id="scroll"><div id="tracks"></div></div>
+        <p role="status" id="notice"></p>
+      </section>
+      <aside>
+        <details open>
+          <summary>Media library</summary>
+          <label
+            >Import clips, pictures, music or effects<input
+              id="files"
+              type="file"
+              accept="video/*,image/*,audio/*"
+              multiple /></label
+          ><input
+            type="search"
+            id="search"
+            placeholder="Search saved media"
+            aria-label="Search saved media"
+          /><select id="library" aria-label="Library asset"></select
+          ><button id="add">Add at playhead</button><button id="record">Record narration here</button
+          ><button id="title">Add text</button
+          ><label>Import captions<input id="srt" type="file" accept=".srt" /></label>
+        </details>
+        <details open>
+          <summary>Selected layer</summary>
+          <select id="selected" aria-label="Select layer"></select>
+          <div id="props"></div>
+          <button id="key">Save motion keyframe here</button
+          ><button id="removeKey">Delete nearest keyframe</button
+          ><button id="dissolve">Cross-dissolve from previous layer</button
+          ><button id="front">Bring forward</button><button id="remove">Remove layer</button>
+        </details>
+        <details>
+          <summary>Titles and templates</summary>
+          <label>Words<textarea id="words"></textarea></label
+          ><label>Emphasize word<input id="emphasis" /></label
+          ><label
+            >Font<select id="font">
+              <option>Arial</option>
+              <option>Georgia</option>
+              <option>Impact</option>
+              <option>Times New Roman</option>
+              <option>Helvetica Neue</option>
+            </select></label
+          >
+          <div id="colors"></div>
+          <label
+            >Style controls apply to<select id="styleTarget">
+              <option value="layer">Entire title</option>
+              <option value="word">Emphasized word</option>
+            </select></label
+          ><button id="clearWord">Clear word styling</button>
+          <select id="channel">
+            <option>Anime</option>
+            <option>Mystery</option></select
+          ><button id="saveStyle">Save title template</button
+          ><button id="loadStyle">Apply title template</button>
+        </details>
+        <details>
+          <summary>Color and masks</summary>
+          <div id="grade"></div>
+          <button id="ref">Sample reference color</button
+          ><button id="match">Match selected shot to reference</button
+          ><label
+            >Scope<select id="scopeMode">
+              <option>Histogram</option>
+              <option>Waveform</option>
+            </select></label
+          ><canvas id="scope" width="256" height="80"></canvas
+          ><label
+            >Mask<select id="mask">
+              <option>None</option>
+              <option>Circle</option>
+              <option>Blur region</option>
+            </select></label
+          ><button id="track">Track point in selected video</button>
+        </details>
+        <details>
+          <summary>Sound and delivery</summary>
+          <label><input type="checkbox" id="normalize" checked />Normalize delivery to −16 LUFS</label
+          ><label
+            >Output framing<select id="format">
+              <option>Source</option>
+              <option>Vertical 1080×1920</option>
+              <option>Landscape 1920×1080</option>
+              <option>Square 1080×1080</option>
+            </select></label
+          ><input
+            id="presetName"
+            placeholder="Delivery preset name"
+            aria-label="Delivery preset name"
+          /><select id="presets" aria-label="Saved delivery presets"></select
+          ><button id="savePreset">Save output preset</button
+          ><button id="applyPreset">Apply output preset</button><button id="queue">Queue this variant</button
+          ><button id="deliver">Render queue</button><button id="stop">Cancel render</button>
+          <div id="jobs"></div>
+        </details>
+      </aside>
+    </main>
+    <script type="module" src="./finishing.mjs"></script>
+  </body>
+</html>

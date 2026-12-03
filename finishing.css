@@ -1,0 +1,111 @@
+body {
+  overflow: auto;
+}
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(270px, 340px);
+  height: auto;
+}
+main > section,
+aside {
+  padding: 14px;
+  min-width: 0;
+}
+#screen {
+  display: block;
+  width: 100%;
+  height: 46vh;
+  object-fit: contain;
+  background: #09090b;
+}
+details {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--edge);
+}
+summary {
+  cursor: pointer;
+  font-weight: 650;
+  margin-bottom: 8px;
+}
+.tools,
+#props,
+#grade,
+#colors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 6px;
+}
+.tools label,
+#props label,
+#grade label {
+  width: 95px;
+}
+#scroll {
+  overflow: auto;
+  max-height: 35vh;
+}
+#tracks {
+  position: relative;
+  min-height: 42px;
+  background: #201d26;
+}
+.lane {
+  position: relative;
+  height: 36px;
+  border-bottom: 1px solid #48424c;
+}
+.clip {
+  position: absolute;
+  top: 2px;
+  height: 31px;
+  min-height: 0;
+  overflow: hidden;
+  background: #564268;
+  color: white;
+  text-align: left;
+  touch-action: none;
+  white-space: nowrap;
+}
+.clip.active {
+  outline: 2px solid white;
+}
+.clip canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.33;
+  pointer-events: none;
+}
+.cursor,
+.mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #fff;
+  pointer-events: none;
+}
+.mark {
+  background: #d59c53;
+  width: 1px;
+}
+#scope {
+  background: #151515;
+  width: 100%;
+}
+#jobs a {
+  display: block;
+}
+input[type='checkbox'] {
+  width: auto;
+}
+@media (max-width: 760px) {
+  main {
+    grid-template-columns: 1fr;
+  }
+  aside {
+    order: 2;
+  }
+}
