@@ -128,7 +128,7 @@ for(const panel of document.querySelectorAll('[data-panel]')){
   };
   document.querySelector('nav').append(b);
 }
-for(const val of ['Original','Vivid','Warm','Cool','Brighten','Contrast','Monochrome','Vignette','Denoise',"Golden Hour", "Porcelain", "Blue Hour", "Amber Film", "Neon Night", "Silver Noir"])$('grade').add(new Option(val));
+for(const val of ['Original','Vivid','Warm','Cool','Brighten','Contrast','Monochrome','Vignette','Denoise',"Golden Hour", "Porcelain", "Blue Hour", "Amber Film", "Neon Night", "Silver Noir", "Teal & Copper", "Rose Mist", "Forest Green", "Desert Dust", "Lavender Dusk", "Anime Pop", "Pastel Bloom", "Deep Ocean", "Midnight Thriller", "Retro Sepia", "Faded Print", "Graphic Ink"])$('grade').add(new Option(val));
 function markFilter(){
   for(const button of $('filterGallery').children)button.setAttribute('aria-pressed',String(button.value===$('grade').value));
 }
@@ -149,7 +149,7 @@ $('browseFilters').onclick=()=>act(async()=>{
     };
     return button;
   }));
-  markFilter();status('Choose a filter to apply it to the video.');
+  markFilter();status('Choose a filter to apply it to the entire video.');
 });
 async function installSource(info,name,file=null){
     if(linked())await linked().flush();
@@ -630,7 +630,7 @@ async function importFinishingChanges(){
 }
 
 for(const id of ['sharpen','resolution','grade','framing','hostSide','useDefaultHost','subscribeStyle','hookFont','bannerFont','hookBold','hookItalic','hookColor','bannerBold','bannerItalic','bannerColor']){
-  $(id).addEventListener('change',()=>act(async()=>{await showFrame();status('Picture and overlays applied · '+$('resolution').value+' resolution'+($('sharpen').checked?' · sharpened':''));}));
+  $(id).addEventListener('change',()=>act(async()=>{await showFrame();if(id==='grade'){status($('grade').value==='Original'?'Whole-video filter cleared.':$('grade').value+' applied to the entire video.');return;}status('Picture and overlays applied · '+$('resolution').value+' resolution'+($('sharpen').checked?' · sharpened':''));}));
 }
 $('saveLayer').addEventListener('click',()=>setTimeout(()=>{if(!busy)act(()=>showFrame());},0));
 $('placeLayer').onclick=()=>act(async()=>{

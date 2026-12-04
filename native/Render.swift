@@ -61,8 +61,20 @@ enum Renderer {
         "Blue Hour":"colorbalance=bs=.10:bm=.06:rs=-.05,eq=saturation=.88",
         "Amber Film":"colorbalance=rs=.07:gm=.015:bh=-.09,eq=contrast=.94:saturation=.85",
         "Neon Night":"colorbalance=bs=.09:rh=.07,eq=contrast=1.13:saturation=1.36",
-        "Silver Noir":"hue=s=0,eq=contrast=1.17:brightness=.015"]
-    static let gradeNames = ["Original","Vivid","Warm","Cool","Brighten","Contrast","Monochrome","Vignette","Denoise", "Golden Hour", "Porcelain", "Blue Hour", "Amber Film", "Neon Night", "Silver Noir"]
+        "Silver Noir":"hue=s=0,eq=contrast=1.17:brightness=.015",
+        "Teal & Copper":"colorbalance=rs=-.08:gs=.035:bs=.07:rh=.10:bh=-.07,eq=contrast=1.06",
+        "Rose Mist":"colorbalance=rm=.065:gm=-.025:bm=.035,eq=contrast=.90:brightness=.035:saturation=.86",
+        "Forest Green":"colorbalance=gs=.055:gm=.045:rm=-.04,eq=saturation=.92:contrast=1.06",
+        "Desert Dust":"colorbalance=rh=.085:bh=-.09,eq=saturation=.70:contrast=.94:brightness=.022",
+        "Lavender Dusk":"colorbalance=bs=.08:rm=.045:gm=-.045:bm=.07,eq=saturation=.84",
+        "Anime Pop":"eq=contrast=1.10:saturation=1.40:gamma=1.04",
+        "Pastel Bloom":"eq=contrast=.83:brightness=.05:saturation=.78:gamma=1.06",
+        "Deep Ocean":"colorbalance=rs=-.09:gs=.035:bs=.12:bm=.045,eq=contrast=1.11:gamma=.95",
+        "Midnight Thriller":"colorbalance=bs=.06:gs=.025:rs=-.035,eq=gamma=.88:saturation=.68:contrast=1.12",
+        "Retro Sepia":"colorchannelmixer=rr=.393:rg=.769:rb=.189:gr=.349:gg=.686:gb=.168:br=.272:bg=.534:bb=.131",
+        "Faded Print":"eq=contrast=.79:brightness=.034:saturation=.67,colorbalance=rs=.035:bs=.025",
+        "Graphic Ink":"hue=s=0,eq=contrast=1.48:gamma=.90"]
+    static let gradeNames = ["Original","Vivid","Warm","Cool","Brighten","Contrast","Monochrome","Vignette","Denoise", "Golden Hour", "Porcelain", "Blue Hour", "Amber Film", "Neon Night", "Silver Noir", "Teal & Copper", "Rose Mist", "Forest Green", "Desert Dust", "Lavender Dusk", "Anime Pop", "Pastel Bloom", "Deep Ocean", "Midnight Thriller", "Retro Sepia", "Faded Print", "Graphic Ink"]
     static func run(_ tool: String, _ args: [String], _ folder: URL? = nil) throws -> Data {
         let paths = ["/opt/homebrew/bin/","/usr/local/bin/"]
         guard let bin = paths.map({$0+tool}).first(where:FileManager.default.isExecutableFile(atPath:)) else { throw StudioError("Install FFmpeg with Homebrew to use this editor.") }
