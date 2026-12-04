@@ -55,8 +55,14 @@ struct Media {
     var rate = "30"
 }
 enum Renderer {
-    static let grades = ["Original":"","Vivid":"eq=saturation=1.2:contrast=1.04","Warm":"colorchannelmixer=rr=1.05:bb=0.95","Cool":"colorchannelmixer=rr=0.95:bb=1.05","Brighten":"eq=gamma=1.14","Contrast":"eq=contrast=1.12","Monochrome":"hue=s=0","Vignette":"vignette=PI/6","Denoise":"hqdn3d=2:1.5:3:2.25"]
-    static let gradeNames = ["Original","Vivid","Warm","Cool","Brighten","Contrast","Monochrome","Vignette","Denoise"]
+    static let grades = ["Original":"","Vivid":"eq=saturation=1.2:contrast=1.04","Warm":"colorchannelmixer=rr=1.05:bb=0.95","Cool":"colorchannelmixer=rr=0.95:bb=1.05","Brighten":"eq=gamma=1.14","Contrast":"eq=contrast=1.12","Monochrome":"hue=s=0","Vignette":"vignette=PI/6","Denoise":"hqdn3d=2:1.5:3:2.25",
+        "Golden Hour":"colorbalance=rm=.06:gm=.025:bh=-.06,eq=saturation=1.13",
+        "Porcelain":"eq=contrast=.91:brightness=.035:saturation=.79",
+        "Blue Hour":"colorbalance=bs=.10:bm=.06:rs=-.05,eq=saturation=.88",
+        "Amber Film":"colorbalance=rs=.07:gm=.015:bh=-.09,eq=contrast=.94:saturation=.85",
+        "Neon Night":"colorbalance=bs=.09:rh=.07,eq=contrast=1.13:saturation=1.36",
+        "Silver Noir":"hue=s=0,eq=contrast=1.17:brightness=.015"]
+    static let gradeNames = ["Original","Vivid","Warm","Cool","Brighten","Contrast","Monochrome","Vignette","Denoise", "Golden Hour", "Porcelain", "Blue Hour", "Amber Film", "Neon Night", "Silver Noir"]
     static func run(_ tool: String, _ args: [String], _ folder: URL? = nil) throws -> Data {
         let paths = ["/opt/homebrew/bin/","/usr/local/bin/"]
         guard let bin = paths.map({$0+tool}).first(where:FileManager.default.isExecutableFile(atPath:)) else { throw StudioError("Install FFmpeg with Homebrew to use this editor.") }
@@ -113,6 +119,21 @@ enum Renderer {
         return try run("ffmpeg",["-v","error","-nostdin","-ss",stamp(min(time,max(0,m.duration-0.1))),"-protocol_whitelist","file,pipe","-i",e.source,"-vf","scale=\(w):\(h),setsar=1","-frames:v","1","-f","image2pipe","-vcodec","mjpeg","pipe:1"])
     }
     // Preview and export use the same filter graph. Time is measured on the original source.
+    static func filterSheet(_ edit: Edit, _ media: Media, at time: Double) throws -> Data {
+        let count = gradeNames.count
+        let inputs = (0..<count).map { "[s\($0)]" }.joined()
+        var graph = ["[0:v:0]scale=112:84:force_original_aspect_ratio=increase,crop=112:84,setsar=1,split=\(count)" + inputs]
+        for (index, name) in gradeNames.enumerated() {
+            let filter = grades[name] ?? ""
+            graph.append("[s\(index)]" + (filter.isEmpty ? "null" : filter) + "[g\(index)]")
+        }
+        graph.append((0..<count).map { "[g\($0)]" }.joined() + "hstack=inputs=\(count)[sheet]")
+        let seconds = min(max(0,time),max(0,media.duration-0.1))
+        let jpeg = try run("ffmpeg",["-v","error","-nostdin","-ss",stamp(seconds),"-protocol_whitelist","file,pipe","-i",edit.source,"-filter_complex_threads","1","-filter_complex",graph.joined(separator:";"),"-map","[sheet]","-frames:v","1","-f","image2pipe","-vcodec","mjpeg","pipe:1"])
+        guard !jpeg.isEmpty else { throw StudioError("No filter preview frame available.") }
+        return try JSONSerialization.data(withJSONObject:["names":gradeNames,"jpeg":jpeg.base64EncodedString()])
+    }
+
     static func titleFont(_ choice:String,hook:Bool,bold:Bool,italic:Bool)->NSFont {
         let pairs=["Anime":["Teko-Bold","BarlowCondensed-SemiBold"],"Mystery":["BarlowCondensed-ExtraBold","BarlowSemiCondensed-Medium"],"Cinzel":["Cinzel-Bold","Cinzel-Medium"]]
         let name=pairs[choice]?[hook ? 0:1] ?? choice

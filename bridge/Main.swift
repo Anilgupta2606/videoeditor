@@ -38,6 +38,8 @@ import NaturalLanguage
                 FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject:["width":media.width,"height":media.height,"duration":media.duration,"audio":media.audio,"rate":media.rate]))
             } else if mode=="layout-frame" {
                 FileHandle.standardOutput.write(try Renderer.render(edit,media,from:Double(args[2]) ?? 0,seconds:0.1,frame:true,output:nil))
+            } else if mode=="filter-sheet" {
+                FileHandle.standardOutput.write(try Renderer.filterSheet(edit,media,at:Double(args[2]) ?? 0))
             } else if mode=="frame" {
                 FileHandle.standardOutput.write(try Renderer.sourceFrame(edit,media,Double(args[2]) ?? 0))
             } else {

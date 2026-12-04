@@ -32,6 +32,15 @@ try{
  fs.writeFileSync(documentPath,markdown);
  await upload('source',[source,documentPath]);await ready();assert.equal(await value('postText'),markdown);
  assert.equal(await value('hook'),'Two eel jaws?');assert.equal(await value('banner'),'WATCH THE JAW');
+ await click('browseFilters');await ready();
+ const tiles=await evaluate("Array.from(document.querySelectorAll('#filterGallery button'),b=>b.value)");
+ assert.deepEqual(tiles,await evaluate("Array.from(document.querySelector('#grade').options,o=>o.value)"));
+ for(const look of ['Porcelain','Original']){
+   await evaluate("Array.from(document.querySelectorAll('#filterGallery button')).find(b=>b.value==="+JSON.stringify(look)+").click()");await ready();
+   assert.equal(await value('grade'),look);
+   assert.equal(await evaluate("document.querySelector('#filterGallery [aria-pressed=true]').value"),look);
+ }
+ assert.ok(await evaluate("document.querySelector('.studio-logo').naturalWidth>0"));
  await click('hookEnabled');assert.equal(await value('hook'),'Two eel jaws?');await click('hookEnabled');
  await evaluate("document.querySelector('nav [data-tool=Titles]').click()");
  for(const id of ['hookFont','bannerFont']){

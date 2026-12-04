@@ -30,7 +30,8 @@ for(const name of ['sequence','cut-room','titles','title-fonts','offline-mix','s
 for(const name of fs.readdirSync(path.join(root,'fonts')).filter(name=>name.endsWith('.ttf')))assets['/fonts/'+name]='fonts/'+name;
 let fontCatalog;
 for(const name of ['subscribe','thumb','closing-badge'])assets['/artwork/'+name+'.png']='artwork/'+name+'.png';
-const types={png:'image/png',ttf:'font/ttf',html:'text/html',css:'text/css',js:'text/javascript',mjs:'text/javascript'};
+assets['/artwork/studio-logo.svg']='artwork/studio-logo.svg';
+const types={svg:'image/svg+xml',png:'image/png',ttf:'font/ttf',html:'text/html',css:'text/css',js:'text/javascript',mjs:'text/javascript'};
 const base=fs.mkdtempSync(path.join(os.tmpdir(),'heart-web-studio-'));
 const sessions=new Map();
 let rendering=false;
@@ -295,9 +296,13 @@ http.createServer(async(req,res)=>{
         });
         return reply(200,info);
       }
-      if(route==='/raw-frame'){
+      if(route==='/raw-frame'||route==='/filter-sheet'){
         const item=s.library?.get(opts.asset);if(!item||!Number.isFinite(opts.sourceTime))throw Error('Unknown source frame.');
         const cfg=path.join(s.dir,'raw-frame.json');fs.writeFileSync(cfg,JSON.stringify({...defaults,source:item.file}));
+        if(route==='/filter-sheet'){
+          const sheet=await invocation(s,'filter-sheet',cfg,String(opts.sourceTime));
+          return reply(200,JSON.parse(sheet.stdout));
+        }
         const {stdout}=await invocation(s,'frame',cfg,String(Math.max(0,opts.sourceTime)));
         res.writeHead(200,{'content-type':'image/jpeg'});return res.end(stdout);
       }

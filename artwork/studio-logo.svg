@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>HEART Studio</title>
+  <rect width="64" height="64" rx="15" fill="#291a38"/>
+  <path fill="#dbbaff" fill-rule="evenodd" d="M32 53C26 48 8 35 8 23a13 13 0 0 1 24-7 13 13 0 0 1 24 7c0 12-18 25-24 30Zm-5-32v18l15-9Z"/>
+</svg>

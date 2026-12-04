@@ -25,6 +25,7 @@ function fillControls(values){
   }
 }
 function showTracks(){
+  markFilter();
   const list=$('overlayTracks');list.replaceChildren();
   if(!loaded)return;
   const edit=settings(),names={'Hook':'hook','Banner':'banner','Watermark':'watermark','Host':'host','Subscribe sticker':'sticker','Closing badge':'badge','Watermark removal':'removal'};
@@ -127,10 +128,33 @@ for(const panel of document.querySelectorAll('[data-panel]')){
   };
   document.querySelector('nav').append(b);
 }
-for(const val of ['Original','Vivid','Warm','Cool','Brighten','Contrast','Monochrome','Vignette','Denoise'])$('grade').add(new Option(val));
+for(const val of ['Original','Vivid','Warm','Cool','Brighten','Contrast','Monochrome','Vignette','Denoise',"Golden Hour", "Porcelain", "Blue Hour", "Amber Film", "Neon Night", "Silver Noir"])$('grade').add(new Option(val));
+function markFilter(){
+  for(const button of $('filterGallery').children)button.setAttribute('aria-pressed',String(button.value===$('grade').value));
+}
+$('grade').addEventListener('change',markFilter);
+$('browseFilters').onclick=()=>act(async()=>{
+  status('Preparing filter previews on your Mac…');
+  const {names,jpeg}=await (await post('/filter-sheet',room.rawAt(Number($('position').value)))).json();
+  const gallery=$('filterGallery');
+  gallery.style.setProperty('--sheet','url(data:image/jpeg;base64,'+jpeg+')');
+  gallery.style.setProperty('--tiles',names.length);
+  gallery.replaceChildren(...names.map((name,index)=>{
+    const button=document.createElement('button');
+    button.type='button';button.value=name;button.textContent=name;
+    button.style.setProperty('--tile-position',(100*index/(names.length-1))+'%');
+    button.onclick=()=>{
+      $('grade').value=name;
+      $('grade').dispatchEvent(new Event('change',{bubbles:true}));
+    };
+    return button;
+  }));
+  markFilter();status('Choose a filter to apply it to the video.');
+});
 async function installSource(info,name,file=null){
     if(linked())await linked().flush();
     $('finishFrame').removeAttribute('src');finishingData=null;finishingKey='';linkReady=false;baseKey=bedKey='';baseVideo=bedFile=null;
+    $('filterGallery').replaceChildren();$('filterGallery').removeAttribute('style');
     previewCache.clear();currentMusic=null;internalDraft='';suggestedPairs=[];$('titleChoices').replaceChildren();$('titleNote').textContent='';
 
     for(const url of new Set([resultURL,exportURL,bundleURL]))if(url)URL.revokeObjectURL(url);
