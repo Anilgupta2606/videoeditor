@@ -109,3 +109,6 @@ input[type='checkbox'] {
     order: 2;
   }
 }
+
+.lane-heading { font-size: .75rem; font-weight: 650; padding: .3rem .5rem; color: #d5c3ee; }
+#audioLanes > div { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin: .35rem 0; }

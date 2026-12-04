@@ -1,3 +1,5 @@
+import {reconcileLayers} from './shared-layers.mjs';
+import {newLanes,roles,audible,mixWave} from './offline-mix.mjs';
 import {fontOptions,bundledFaces} from './title-fonts.mjs';
 const $ = (id) => document.getElementById(id),
   screen = $('screen'),
@@ -21,6 +23,9 @@ let chosen = '',
   reference = null,
   recorder = null,
   pick = false;
+let lanes=newLanes(),projectId=crypto.randomUUID(),saveTimer,applying=false,ready=false,persistedProject=false;
+const decoded=new Map(),persisted=new Set();
+let linkedFields=[],linkedAssets=new Map(),linkedSource='',linkedOwner='',mainOwner='',returnProject=null;
 let baseW = 1280,
   baseH = 720,
   audio,
@@ -81,8 +86,10 @@ function engine() {
   master.connect(mix);
 }
 const db = await new Promise((ok, no) => {
-  const r = indexedDB.open('heart-finishing', 1);
-  r.onupgradeneeded = () => r.result.createObjectStore('assets', { keyPath: 'id' });
+  const r = indexedDB.open('heart-finishing', 2);
+  r.onupgradeneeded = () => {
+    for(const name of ['assets','projects'])if(!r.result.objectStoreNames.contains(name))r.result.createObjectStore(name,{keyPath:'id'});
+  };
   r.onsuccess = () => ok(r.result);
   r.onerror = () => no(r.error);
 });
@@ -104,7 +111,7 @@ function library() {
 }
 async function ingest(file, persist = true) {
   const a = { id: id(), name: file.name, blob: file };
-  if (persist) await libraryWrite(a);
+  if (persist) {await libraryWrite(a);persisted.add(a.id);}
   assets.set(a.id, a);
   library();
   $('library').value = a.id;
@@ -128,7 +135,7 @@ function defaults() {
     endSpeed: 1,
     fade: 0,
     out: 0,
-    gain: 1,
+    gain: 1, role:'Voice',
     size: 6,
     stroke: 2,
     shadow: 3,
@@ -195,6 +202,7 @@ async function attach(l) {
 async function addAsset(a, at = time) {
   const l = { ...defaults(), at, asset: a.id, name: a.name };
   const el = await attach(l);
+  if(l.kind==='audio')l.role='Music';
   if (!layers.length && (el.videoWidth || el.naturalWidth)) {
     baseW = el.videoWidth || el.naturalWidth;
     baseH = el.videoHeight || el.naturalHeight;
@@ -284,19 +292,23 @@ function sync(l, t, run) {
     if (!el.paused) el.pause();
     return;
   }
-  const want = Math.min(el.duration - 0.001, sourceTime(l, t));
+  const want = l.shape==='host'?sourceTime(l,t)%el.duration:Math.min(el.duration - 0.001, sourceTime(l, t));
   if (!Number.isFinite(want)) return;
   if (!el.seeking && Math.abs(el.currentTime - want) > (run ? 0.15 : 0.012))
     el.currentTime = Math.max(0, want);
   el.playbackRate = l.speed + (l.endSpeed - l.speed) * clamp(t / l.length, 0, 1);
-  m.gain.gain.value = l.gain * envelope(l, t);
+  m.gain.gain.value = audible(l,lanes)?l.gain * envelope(l,t):0;
   m.hp.frequency.value = l.clean ? 90 : 12;
   m.comp.ratio.value = l.clean ? 3 : 1;
   if (run && el.paused && want < el.duration - 0.02) el.play().catch(() => {});
   if (!run && !el.paused) el.pause();
 }
 const envelope = (l, t) => Math.min(1, l.fade ? t / l.fade : 1, l.out ? (l.length - t) / l.out : 1);
-function textLayer(l, w) {
+function textLayer(l,w){
+  const t=time-l.at;
+  const active=l.highlights?.find(h=>h.at<=t+(l.cueOffset||0)&&h.end>t+(l.cueOffset||0));
+  if(l.preset==='pop'){const k=Math.min(1,.76+.24*t/.09,.76+.24*(l.length-t)/.09);ctx.scale(k,k);}
+  if(l.preset==='minimal')ctx.globalAlpha*=clamp(Math.min(t,l.length-t)/.08,0,1);
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   const lines = l.words.split('\n').map((line) =>
@@ -316,9 +328,10 @@ function textLayer(l, w) {
   lines.forEach((row, i) => {
     let x = -widths[i] / 2;
     const y = (i - (lines.length - 1) / 2) * height;
+    if(l.preset==='boxed'){ctx.fillStyle='rgba(30,21,40,.87)';ctx.fillRect(x-4,y-height*.48,widths[i]+8,height);}
     for (const { word, style, font, width, key, override } of row) {
       ctx.font = font;
-      ctx.fillStyle = override?.fill ?? (key && key === wordKey(l.emphasis) ? l.accent : l.fill);
+      ctx.fillStyle = override?.fill ?? (active&&key===wordKey(active.word)?active.color:key&&key===wordKey(l.emphasis)?l.accent:l.fill);
       ctx.strokeStyle = style.outline;
       ctx.lineWidth = style.stroke;
       ctx.shadowBlur = style.shadow;
@@ -364,6 +377,30 @@ function grade(l) {
       : 'url(#' + fid + ')';
   return m.filter;
 }
+const art={};
+async function loadArt(){
+  await Promise.all(['subscribe','thumb','closing-badge'].map(async key=>{
+    if(art[key])return;const image=new Image();image.src='./artwork/'+key+'.png';await image.decode();art[key]=image;
+  }));
+}
+function drawSubscribe(l,w,h,t){
+  const unit=Math.min(w,h)/1080,sticker=l.shape==='sticker',image=art[sticker?'subscribe':'closing-badge'];
+  if(!image)return;
+  const width=(sticker?940:783)*unit,height=width*image.height/image.width;
+  let x=-l.x*width,y=-l.y*height;
+  if(sticker){
+    const a=clamp(t/.45,0,1)-1,leave=clamp((t-l.length+.4)/.35,0,1);
+    x+=(w+width)*.5*(-2.70158*a**3-1.70158*a*a)-(w/2+width/2+40)*leave**2;
+    ctx.drawImage(image,x,y,width,height);
+    if(t>.3){
+      const p=clamp((t-.3)/.35,0,1)-1,size=180*unit*(1+2.70158*p**3+1.70158*p*p)*(1-leave);
+      ctx.translate(x+45*unit,y+height/2);ctx.rotate(t>.75&&t<1.9?.32*Math.sin(2*Math.PI*5*(t-.75))*Math.exp(-1.4*(t-.75)):0);
+      ctx.drawImage(art.thumb,-size/2,-size/2,size,size);
+    }
+  }else{
+    ctx.globalAlpha*=clamp(t/.2,0,1);ctx.drawImage(image,x,y,width,height);
+  }
+}
 function draw() {
   const w = screen.width,
     h = screen.height;
@@ -379,7 +416,18 @@ function draw() {
     ctx.rotate((m.rotation * Math.PI) / 180);
     ctx.scale(m.scale, m.scale);
     ctx.globalAlpha = clamp(m.opacity * envelope(l, t), 0, 1);
-    if (l.kind === 'text') textLayer(l, w);
+    if(l.shape==='sticker'||l.shape==='badge')drawSubscribe(l,w,h,t);
+    else if(l.shape==='host'){
+      const el=media.get(l.id)?.el,ew=el?.videoWidth||el?.naturalWidth,eh=el?.videoHeight||el?.naturalHeight;
+      if(ew&&eh){
+        const side=Math.min(w,h)/6,crop=Math.min(ew,eh);
+        ctx.translate((.5-m.x)*side,(.5-m.y)*side);
+        ctx.beginPath();ctx.arc(0,0,side/2,0,Math.PI*2);ctx.clip();
+        ctx.drawImage(el,(ew-crop)/2,(eh-crop)/2,crop,crop,-side/2,-side/2,side,side);
+        ctx.lineWidth=Math.max(1,side*.065);ctx.strokeStyle='white';ctx.stroke();
+      }
+    }
+    else if (l.kind === 'text') textLayer(l, w);
     else {
       const el = media.get(l.id)?.el,
         ew = el?.videoWidth || el?.naturalWidth,
@@ -434,6 +482,7 @@ function frame(now) {
     time = Math.min(duration(), (now - origin) / 1000);
     if (time >= duration()) pause();
   }
+  if(rendering){requestAnimationFrame(frame);return;}
   draw();
   if (now - lastScope > 220 && $('scope').offsetWidth) {
     scope();
@@ -493,14 +542,19 @@ function timeline() {
     seek(((e.clientX - r.left) / r.width) * d);
   };
   root.append(ruler);
-  for (const l of layers) {
+  const ordered=['Picture and titles',...roles].flatMap(group=>{
+    const members=layers.filter(l=>(['video','audio'].includes(l.kind)?l.role||'Voice':'Picture and titles')===group);
+    return members.map((l,i)=>({l,heading:i===0?group:''}));
+  });
+  for(const {l,heading} of ordered){
+    if(heading){const label=document.createElement('div');label.className='lane-heading';label.textContent=heading;root.append(label);}
     const row = document.createElement('div'),
       b = document.createElement('button');
     row.className = 'lane';
     b.className = 'clip' + (l.id === chosen ? ' active' : '');
     b.style.left = (100 * l.at) / d + '%';
     b.style.width = (100 * l.length) / d + '%';
-    b.textContent = l.name;
+    b.textContent = (['audio','video'].includes(l.kind)?(l.role||'Voice')+' · ':'')+l.name;
     row.append(b);
     root.append(row);
     const data = media.get(l.id)?.peaks;
@@ -572,6 +626,9 @@ function refresh() {
   timeline();
   draw();
   if (current()) paintWordControls();
+  $('audioRole').disabled=!l||!['audio','video'].includes(l.kind);$('audioRole').value=l?.role||'Voice';
+  for(const r of roles)for(const k of ['mute','solo'])$(r+k).checked=lanes[r][k];
+  if(layers.length||persistedProject)scheduleSave();
 }
 function field(parent, key, name, type) {
   const lab = document.createElement('label'),
@@ -675,7 +732,7 @@ for (const [key, step] of [
     seek(time + step / Number($('fps').value));
   });
 button('marker', () => {
-  marks.push(time);
+  marks.push(time);scheduleSave();
   timeline();
 });
 button('key', () => {
@@ -687,6 +744,7 @@ button('key', () => {
   l.keys = l.keys.filter((q) => Math.abs(q.at - at) > 0.015);
   l.keys.push(p);
   l.keys.sort((a, b) => a.at - b.at);
+  scheduleSave();
   note('Saved keyframe at ' + at.toFixed(2) + ' s into layer.');
 });
 button('removeKey', () => {
@@ -694,7 +752,7 @@ button('removeKey', () => {
   if (!l?.keys.length) return;
   const t = time - l.at,
     nearest = l.keys.reduce((a, b) => (Math.abs(a.at - t) < Math.abs(b.at - t) ? a : b));
-  l.keys.splice(l.keys.indexOf(nearest), 1);
+  l.keys.splice(l.keys.indexOf(nearest), 1);scheduleSave();
 });
 for (const [btn, save] of [
   ['saveStyle', true],
@@ -788,7 +846,7 @@ button('record', async () => {
     $('record').textContent = 'Record narration here';
     pause();
     const file = new File(parts, 'Narration ' + new Date().toLocaleTimeString(), { type: rec.mimeType });
-    await addAsset(await ingest(file), at);
+    const layer=await addAsset(await ingest(file), at);layer.role='Voice';refresh();
   });
   rec.start();
   recorder = rec;
@@ -803,7 +861,7 @@ button('track', () => {
 });
 function waitSeek(el, t) {
   return new Promise((ok, no) => {
-    if (Math.abs(el.currentTime - t) < 0.005) return ok();
+    if (!el.seeking && Math.abs(el.currentTime - t) < 0.0001) return ok();
     const timer = setTimeout(() => {
       el.onseeked = null;
       no(Error('Video seek timed out.'));
@@ -899,7 +957,7 @@ function jobsList() {
     el.textContent = j.name + ' · ' + j.state;
     if (j.url) {
       el.href = j.url;
-      el.download = j.name + (postText ? '.zip' : '.mp4');
+      el.download = j.name + (j.project.postText ? '.zip' : '.mp4');
     }
     root.append(el);
   }
@@ -911,62 +969,45 @@ button('queue', () => {
     format: $('format').value,
     fps: +$('fps').value,
     normalize: $('normalize').checked,
-    state: 'Queued',
+    state: 'Queued',project:snapshot(),
   });
   jobsList();
 });
-function capture(job) {
-  return new Promise(async (resolve, reject) => {
-    let stream, record, watch;
-    try {
-      pause();
-      seek(0);
-      for (const l of layers) {
-        const m = media.get(l.id);
-        if (l.at === 0 && m?.gain) await waitSeek(m.el, l.offset);
-      }
-      engine();
-      await audio.resume();
-      draw();
-      stream = screen.captureStream(job.fps);
-      stream.addTrack(mix.stream.getAudioTracks()[0].clone());
-      const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/mp4'].find(
-        MediaRecorder.isTypeSupported,
-      );
-      if (!mime) throw Error('This browser cannot record the finishing canvas.');
-      record = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 16000000 });
-      const parts = [];
-      record.ondataavailable = (e) => parts.push(e.data);
-      record.onstop = () => {
-        clearInterval(watch);
-        stream.getTracks().forEach((t) => t.stop());
-        pause();
-        abort ? reject(Error('Cancelled.')) : resolve(new Blob(parts, { type: mime }));
-      };
-      record.onerror = (e) => {
-        clearInterval(watch);
-        stream.getTracks().forEach((t) => t.stop());
-        pause();
-        reject(e.error || Error('Recording failed'));
-      };
-      record.start(500);
-      await start();
-      watch = setInterval(() => {
-        if (abort || !playing) {
-          clearInterval(watch);
-          if (record.state !== 'inactive') record.stop();
-        }
-      }, 25);
-    } catch (e) {
-      clearInterval(watch);
-      stream?.getTracks().forEach((t) => t.stop());
-      reject(e);
+async function decodeLayer(l){
+  if(!decoded.has(l.asset)){
+    engine();const a=assets.get(l.asset);
+    try{decoded.set(l.asset,await audio.decodeAudioData(await a.blob.arrayBuffer()));}
+    catch(e){if(['video','audio'].includes(l.kind)){
+      // Confirm silent versus unsupported audio with the local demuxer.
+      if(!session)session=(await (await req('/session','{}')).json()).id;
+      const response=await req('/finish-audio',a.blob,deliveryAbort?.signal);
+      decoded.set(l.asset,response.status===204?null:await audio.decodeAudioData(await response.arrayBuffer()));
+    }else throw Error('Cannot decode audio for '+l.name);}
+  }
+  return decoded.get(l.asset);
+}
+async function capture(job,from=0,limit=0){
+  pause();
+  from=clamp(from,0,Math.max(0,duration()-1/job.fps));
+  const fps=job.fps,total=Math.max(1,Math.ceil(Math.min(duration()-from,limit||Infinity)*fps-1e-8)),signal=deliveryAbort.signal;
+  await req('/frames-start?fps='+fps+'&total='+total,'{}',signal);
+  const parts=[];let bytes=0;
+  for(let i=0;i<total;i++){
+    signal.throwIfAborted();await exactFrame(from+i/fps);
+    const png=await new Promise((ok,no)=>screen.toBlob(b=>b?ok(b):no(Error('Frame capture failed.')),'image/png'));
+    parts.push(png);bytes+=png.size;
+    if(parts.length>=30||bytes>=24*1024*1024||i===total-1){
+      await req('/frames-add?start='+(i+1-parts.length)+'&count='+parts.length,new Blob(parts),signal);
+      parts.length=0;bytes=0;jobsList();note('Rendered '+(i+1)+' of '+total+' frames');
     }
-  });
+  }
+  const wav=await mixWave(layers,lanes,total/fps,decodeLayer,null,from);
+  return (await req('/frames-end?normalize='+Number(job.normalize),wav,signal)).blob();
 }
 button('deliver', async () => {
   if (rendering) return;
   if (!jobs.some((j) => j.state === 'Queued')) throw Error('Queue an output variant first.');
+  clearTimeout(saveTimer);const working=snapshot();
   const format = $('format').value,
     at = time;
   pause();
@@ -977,20 +1018,13 @@ button('deliver', async () => {
   );
   locked.forEach((e) => (e.disabled = true));
   try {
-    session = (await (await req('/session', '{}')).json()).id;
+    if(!session)session=(await (await req('/session','{}')).json()).id;
     for (const j of jobs.filter((j) => j.state === 'Queued')) {
       try {
-        $('format').value = j.format;
-        canvasSize();
-        j.state = 'Recording';
-        jobsList();
-        const blob = await capture(j);
-        deliveryAbort = new AbortController();
-        j.state = 'Encoding';
-        jobsList();
-        const mp4 = await (
-          await req('/finish-delivery?normalize=' + Number(j.normalize), blob, deliveryAbort.signal)
-        ).blob();
+        await loadSnapshot(j.project);
+        $('format').value=j.format;canvasSize();
+        j.state='Rendering';jobsList();deliveryAbort=new AbortController();
+        const mp4=await capture(j);
         if (abort) throw Error('Cancelled.');
         const result = postText.trim()
           ? await (
@@ -1011,6 +1045,8 @@ button('deliver', async () => {
       }
     }
   } finally {
+    if(session)await req('/frames-drop','{}').catch(()=>{});
+    await loadSnapshot(working);
     rendering = false;
     deliveryAbort = null;
     $('format').value = format;
@@ -1026,32 +1062,113 @@ button('stop', async () => {
     if (session) await req('/cancel', '{}');
   }
 });
-button('close', () => {
+button('close', async () => {
   pause();
   if (recorder) recorder.stop();
+  if(returnProject){
+    clearTimeout(saveTimer);await saveNamed();
+    await loadSnapshot(returnProject.data);projectId=returnProject.id;
+    $('projectName').value=returnProject.name;returnProject=null;scheduleSave();
+  }
   parent === window ? location.assign('./') : parent.postMessage({ type: 'finish-close' }, location.origin);
 });
-async function initialize(data) {
-  fontOptions($('font'),data.fonts||[]);
-  await Promise.all((data.titles||[]).filter(t=>bundledFaces.includes(t.font)).map(t=>document.fonts.load('16px '+JSON.stringify(t.font))));
-  if (data.video) {
-    const file = new File([data.video], data.name || 'Studio edit.mp4', { type: 'video/mp4' });
-    await addAsset(await ingest(file, false), 0);
+async function initialize(data){
+  fontOptions($('font'),data.fonts||[]);pause();
+  if(!linkedSource){$('projectName').value=data.name||'Untitled edit';}
+  mainOwner=linkedOwner=data.owner||'';
+  const incoming=[];
+  async function asset(key,blob,name){
+    if(!assets.has(linkedAssets.get(key))){const a=await ingest(new File([blob],name,{type:blob.type}),false);linkedAssets.set(key,a.id);}
+    return linkedAssets.get(key);
   }
-  for (const title of data.titles || []) {
-    const l = { ...defaults(), ...title, id: id() };
-    layers.push(l);
-    chosen = l.id;
+  if(data.video){
+    const original=await asset('base:'+data.baseKey,data.video,data.name+'.mp4');
+    for(const shot of data.shots)incoming.push({...shot,asset:original});
   }
-  postText = data.markdown || '';
-  refresh();
+  for(const [i,title] of (data.titles||[]).entries())incoming.push({...title,link:title.name==='Caption'?'caption:'+(title.cueKey||i):title.name});
+  for(const visual of data.visuals||[]){
+    const {file,assetKey,...fields}=visual;
+    if(file)fields.asset=await asset(assetKey,file,file.name||'Host');
+    incoming.push(fields);
+  }
+  if(data.music)incoming.push({link:'music',role:'Music',name:'Music',at:0,length:data.shots.reduce((max,l)=>Math.max(max,l.at+l.length),0),asset:await asset('music:'+data.bedKey,data.music,'Music.wav')});
+  await Promise.all(incoming.filter(l=>bundledFaces.includes(l.font)).map(l=>document.fonts.load('16px '+JSON.stringify(l.font))));
+  if(incoming.some(l=>l.shape==='badge'||l.shape==='sticker'))await loadArt();
+  const merged=reconcileLayers(layers,linkedFields,incoming);
+  const ordered=merged.filter(l=>l.link?.startsWith('shot:')).sort((a,b)=>a.at-b.at).concat(merged.filter(l=>!l.link?.startsWith('shot:')));
+  const next=ordered.map(l=>({...defaults(),...l}));
+  // Keep unchanged decoders and pending asset references when moving a layer.
+  const keep=new Set(next.filter(l=>layers.some(old=>old.id===l.id&&old.asset===l.asset)).map(l=>l.id));
+  for(const [key,m] of media)if(!keep.has(key)){m.el.pause?.();m.source?.disconnect();m.gain?.disconnect();m.svg?.remove();URL.revokeObjectURL(m.url);media.delete(key);}
+  for(const l of next)if(l.asset&&!media.has(l.id)){const el=await attach(l);if(l.link?.startsWith('shot:')){baseW=el.videoWidth;baseH=el.videoHeight;}void peaks(assets.get(l.asset),l.id);}
+  linkedFields=structuredClone(incoming);linkedSource=data.name;
+  layers.splice(0,layers.length,...next);postText=data.markdown||'';
+  if(!current())chosen=layers.at(-1)?.id||'';canvasSize();refresh();
+  if(parent!==window)parent.postMessage({type:'finish-linked'},location.origin);
 }
+async function exactFrame(at){
+  time=clamp(at,0,Math.max(0,duration()-.00001));
+  await Promise.all(layers.filter(l=>l.kind==='video'&&time>=l.at&&time<l.at+l.length).map(l=>{
+    const el=media.get(l.id).el,t=sourceTime(l,time-l.at);
+    return waitSeek(el,l.shape==='host'?t%el.duration:clamp(t,0,el.duration-.00001));
+  }));
+  draw();
+}
+window.studioTimeline={
+  update:initialize,
+  async flush(){clearTimeout(saveTimer);if(layers.length||persistedProject)await saveNamed();},
+  list(){return layers.map(({id,name,kind,shape,at,length,x,y,gain,words})=>({id,name,kind,shape,at,length,x,y,gain,words}));},
+  edit(id,fields){
+    const layer=layers.find(l=>l.id===id);if(!layer)throw Error('Choose a timeline layer.');
+    for(const [k,v] of Object.entries(fields)){
+      if(k==='words'&&layer.kind==='text'&&!layer.shape){layer.words=String(v);continue;}
+      if(!Object.hasOwn(props,k)||!Number.isFinite(v))continue;
+      layer[k]=clamp(v,props[k][1],props[k][2]);
+    }
+    chosen=id;refresh();
+  },
+  mainEdits(){
+    return linkedFields.filter(l=>['host','sticker','badge','watermark','hook','banner'].includes(l.link)).map(before=>{
+      const l=layers.find(item=>item.link===before.link);
+      if(!l)return {key:before.link,removed:true};
+      const changed={key:before.link};
+      for(const k of ['x','y','rotation','at','length','words','fill','font','size','opacity','bold','italic'])if(l[k]!==undefined&&l[k]!==before[k]&&(before[k]!==undefined||['rotation','at','length'].includes(k)))changed[k]=l[k];
+      return Object.keys(changed).length>1?{...changed,range:{at:l.at,length:l.length,x:l.x,y:l.y,rotation:l.rotation}}:null;
+    }).filter(Boolean);
+  },
+  async frame(at){pause();await exactFrame(at);return new Promise((ok,no)=>screen.toBlob(b=>b?ok(b):no(Error('Empty preview frame.')),'image/jpeg',.95));},
+  async render(mainSession,from,limit){
+    if(rendering)throw Error('A finishing render is running.');pause();
+    const prior=time;session=mainSession;abort=false;rendering=true;deliveryAbort=new AbortController();
+    try{return await capture({fps:+$('fps').value,normalize:$('normalize').checked},from,limit);}
+    finally{await req('/frames-drop','{}').catch(()=>{});rendering=false;deliveryAbort=null;seek(prior);}
+  },
+  cancel(){abort=true;deliveryAbort?.abort();}
+};
 const saved = await new Promise((ok, no) => {
   const r = db.transaction('assets').objectStore('assets').getAll();
   r.onsuccess = () => ok(r.result);
   r.onerror = () => no(r.error);
 });
-for (const a of saved) assets.set(a.id, a);
+for (const a of saved){ assets.set(a.id,a);persisted.add(a.id); }
+await listProjects();
+$('audioRole').onchange=()=>{const l=current();if(l){l.role=$('audioRole').value;refresh();}};
+for(const role of roles){
+  const div=document.createElement('div');div.append(role+' ');
+  for(const k of ['mute','solo']){
+    const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.id=role+k;
+    box.onchange=()=>{lanes[role][k]=box.checked;refresh();};label.append(box,k);div.append(label);
+  }
+  const exportStem=document.createElement('button');exportStem.textContent='Export '+role+' WAV';
+  exportStem.onclick=guarded(async()=>{
+    const wav=await mixWave(layers,lanes,duration(),decodeLayer,role);
+    const link=document.createElement('a');link.href=URL.createObjectURL(wav);link.download=role+'.wav';link.textContent='Download '+role;
+    $('stemLinks').append(link);link.click();
+  });div.append(exportStem);$('audioLanes').append(div);
+}
+document.addEventListener('input',e=>{if(e.target.id!=='projectLibrary')scheduleSave();});
+document.addEventListener('change',e=>{if(e.target.id!=='projectLibrary')scheduleSave();});
+ready=true;
 library();
 canvasSize();
 refresh();
@@ -1082,6 +1199,7 @@ button('beats', () => {
     marks.push(l.at + (a + b) / 2);
   }
   timeline();
+  scheduleSave();
   note('Audio attack markers added. Snap clip edges to these lines.');
 });
 button('dissolve', () => {
@@ -1125,18 +1243,48 @@ button('applyPreset', () => {
   canvasSize();
 });
 listPresets();
-button('saveProject', async () => {
-  for (const key of new Set(layers.map((l) => l.asset).filter(Boolean))) await libraryWrite(assets.get(key));
-  localStorage.setItem(
-    'heart-finishing-project',
-    JSON.stringify({ layers, marks, baseW, baseH, postText, format: $('format').value, fps: $('fps').value }),
-  );
-  note('Saved finishing project and referenced media in this browser.');
+function snapshot(){return structuredClone({layers,marks,lanes,linkedFields,linkedSource,linkedOwner,linkedAssets:[...linkedAssets],baseW,baseH,postText,format:$('format').value,fps:$('fps').value});}
+function scheduleSave(){
+  if(!ready||applying||rendering)return;
+  clearTimeout(saveTimer);saveTimer=setTimeout(()=>saveNamed().catch(e=>note('Autosave failed: '+e.message)),450);
+}
+async function saveNamed(explicit=false){
+  const record={id:projectId,name:$('projectName').value.trim()||'Untitled edit',updated:Date.now(),data:snapshot()};
+  const ids=[...new Set(record.data.layers.map(l=>l.asset).filter(a=>a&&!persisted.has(a)))];
+  await new Promise((ok,no)=>{
+    const tx=db.transaction(['projects','assets'],'readwrite');
+    for(const key of ids)tx.objectStore('assets').put(assets.get(key));
+    const projects=tx.objectStore('projects');
+    if(explicit)projects.put(record);
+    else{
+      const previous=projects.get(record.id);
+      previous.onsuccess=()=>{record.data.postText=previous.result?.data.postText||'';projects.put(record);};
+    }
+    tx.oncomplete=ok;tx.onabort=tx.onerror=()=>no(tx.error);
+  });
+  persistedProject=true;ids.forEach(k=>persisted.add(k));await listProjects();
+}
+async function listProjects(){
+  const items=await new Promise((ok,no)=>{const r=db.transaction('projects').objectStore('projects').getAll();r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});
+  const menu=$('projectLibrary'),selected=menu.value;
+  menu.replaceChildren(...items.sort((a,b)=>b.updated-a.updated).map(r=>new Option(r.name,r.id)));
+  if([...menu.options].some(o=>o.value===selected))menu.value=selected;
+  if(localStorage.getItem('heart-finishing-project'))menu.add(new Option('Previous Studio project','legacy'));
+}
+button('saveProject',async()=>{clearTimeout(saveTimer);await saveNamed(true);$('projectLibrary').value=projectId;note('Saved finishing project and referenced media in this browser.');});
+button('duplicateProject',async()=>{clearTimeout(saveTimer);await saveNamed(true);projectId=id();$('projectName').value+= ' (copy)';await saveNamed(true);$('projectLibrary').value=projectId;note('Editing the duplicate.');});
+button('restoreProject',async()=>{
+  const key=$('projectLibrary').value;if(!key)throw Error('Choose a saved project.');
+  clearTimeout(saveTimer);if(layers.length)await saveNamed();
+  const record=key==='legacy'?{id:id(),name:'Previous Studio project',data:JSON.parse(localStorage.getItem('heart-finishing-project'))}:await new Promise((ok,no)=>{const r=db.transaction('projects').objectStore('projects').get(key);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});
+  if(mainOwner && record.data.linkedOwner!==mainOwner){
+    returnProject??={data:snapshot(),id:projectId,name:$('projectName').value};
+  }else{returnProject=null;}
+  await loadSnapshot(record.data);projectId=record.id;$('projectName').value=record.name;scheduleSave();note('Opened '+record.name);
 });
-button('restoreProject', async () => {
-  const data = JSON.parse(localStorage.getItem('heart-finishing-project') || 'null');
-  if (!data) throw Error('Save a finishing project first.');
-  if (layers.length && !confirm('Replace the open finishing timeline with the saved project?')) return;
+async function loadSnapshot(data){
+  applying=true;
+  try{
   pause();
   for (const m of media.values()) {
     m.el.pause?.();
@@ -1155,6 +1303,9 @@ button('restoreProject', async () => {
     }
     layers.push(l);
   }
+  linkedFields=data.linkedFields||[];linkedSource=data.linkedSource||'';linkedOwner=data.linkedOwner||'';linkedAssets=new Map(data.linkedAssets||[]);
+  if(layers.some(l=>l.shape==='badge'||l.shape==='sticker'))await loadArt();
+  lanes=data.lanes||newLanes();
   baseW = data.baseW;
   baseH = data.baseH;
   postText = data.postText;
@@ -1165,7 +1316,8 @@ button('restoreProject', async () => {
   canvasSize();
   seek(0);
   refresh();
-});
+  }finally{applying=false;}
+}
 
 screen.onpointerdown = (e) => {
   if (pick || rendering || playing) return;

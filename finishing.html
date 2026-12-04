@@ -10,7 +10,7 @@
   <body>
     <header>
       <strong>HEART Studio · Finishing timeline</strong
-      ><button id="saveProject">Save finishing project</button
+      ><label>Project name <input id="projectName" value="Untitled edit"></label><label>Projects <select id="projectLibrary"></select></label><button id="duplicateProject">Duplicate version</button><button id="saveProject">Save finishing project</button
       ><button id="restoreProject">Open saved project</button><button id="close">Back to Studio</button>
     </header>
     <main>
@@ -108,6 +108,8 @@
         </details>
         <details>
           <summary>Sound and delivery</summary>
+          <label>Selected layer audio role<select id="audioRole"><option>Voice</option><option>Music</option><option>Effects</option></select></label>
+          <div id="audioLanes"></div><div id="stemLinks"></div>
           <label><input type="checkbox" id="normalize" checked />Normalize delivery to −16 LUFS</label
           ><label
             >Output framing<select id="format">

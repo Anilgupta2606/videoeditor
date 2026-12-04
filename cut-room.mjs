@@ -1,4 +1,4 @@
-import {newShot,seconds,lengthOf,slice,mappedCues,srt} from './sequence.mjs';
+import {trimFrames,newShot,seconds,lengthOf,slice,mappedCues,srt} from './sequence.mjs';
 
 export function cutRoom({ephemeralPost,$,act,post,request,status,settings,seek,setRemoval,draftMeter,restoreControls,refresh,preview,saveFile,attachments,relinkAttachment}){
   let project=null,selected=0,rows=[],row=null,placing=false,pending=null,last='',recoveryKey='',replaying=false;
@@ -14,7 +14,8 @@ export function cutRoom({ephemeralPost,$,act,post,request,status,settings,seek,s
   const shotFields=['start','end','speed','zoomIn','zoomOut','x','y','exposure','temperature','saturation','strength','gain','musicGain','fadeIn','fadeOut','musicFadeIn','musicFadeOut'];
   const input=k=>$('shot'+k[0].toUpperCase()+k.slice(1));
   function begin(info,name,file){
-    project={shots:[newShot('base',0,info.duration)],media:{base:{name,duration:info.duration,ref:fileRef(file)}},tracks:{},quiet:{},layers:{},edited:false,language:''};
+    project={shots:[newShot('base',0,info.duration)],media:{base:{name,duration:info.duration,ref:fileRef(file),rate:info.rate}},tracks:{},quiet:{},layers:{},edited:false,language:''};
+    project.shots[0].linkId='first';
     recoveryKey='studio-cut:'+JSON.stringify([name,info.width,info.height,info.duration,file?.size||0]);
     selected=0;past=[];future=[];pending=null;held.clear();known=new Map([['base',project.media.base]]);
     $('missingMedia').textContent='';$('waveform').hidden=true;$('mixReading').textContent='';show();
@@ -89,11 +90,11 @@ export function cutRoom({ephemeralPost,$,act,post,request,status,settings,seek,s
       t+=seconds(s);
     }
   }
-  async function changeShots(shots,at=clock()){
+  async function changeShots(shots,at=clock(),preserveClock=false){
     if(!shots.length)throw Error('Keep at least one shot in the sequence.');
     const info=await json('/compose',{shots});
     // Keep custom overlay endpoints attached to the same source frames after ripple edits.
-    for(const [key,r] of Object.entries(project.layers)){
+    for(const [key,r] of Object.entries(preserveClock?{}:project.layers)){
       const a=locate(r.start+.00001),b=locate(Math.max(r.start,r.end-.00001));
       const remap=p=>{
         let t=0;
@@ -107,8 +108,10 @@ export function cutRoom({ephemeralPost,$,act,post,request,status,settings,seek,s
       if(start!==null && end!==null && end>start)project.layers[key]={...r,start,end};
       else project.layers[key]={...r,start:Math.min(r.start,info.duration),end:Math.min(r.end,info.duration)};
     }
+    const ids=new Set();
+    for(const shot of shots){if(!shot.linkId||ids.has(shot.linkId))shot.linkId=crypto.randomUUID();ids.add(shot.linkId);}
     project.shots=shots;show();
-    await refresh(info,Math.min(at,info.duration-.1),true);
+    await refresh(info,Math.min(at,info.duration-.1),!preserveClock);
   }
   async function restore(doc){
     if(!doc?.sequence?.shots?.length||doc.version!==2)throw Error('Choose a Studio sequence project.');
@@ -168,6 +171,13 @@ export function cutRoom({ephemeralPost,$,act,post,request,status,settings,seek,s
     const at=clock(),p=locate(at);if(at-p.offset<.05||seconds(p.s)-(at-p.offset)<.05)throw Error('Place the playhead inside a shot to split it.');
     selected=p.i;await changeShots([...slice(project.shots,0,at),...slice(project.shots,at,Infinity)]);
   });
+  for(const mode of ['roll','slip'])for(const [suffix,frames] of [['Back',-1],['Forward',1]]){
+    button(mode+suffix,async()=>{
+      const [n,d=1]=String(project.media.base.rate||30).split('/').map(Number);
+      await changeShots(trimFrames(project.shots,selected,frames,n/d,mode,project.media),clock(),true);
+      status((mode==='roll'?'Rolled cut':'Slipped source')+' one frame.');
+    });
+  }
   button('uncover',async()=>{const shots=structuredClone(project.shots);delete shots[selected].cutaway;delete shots[selected].cutawayStart;await changeShots(shots);});
   button('deleteShot',()=>changeShots(project.shots.filter((_,i)=>i!==selected),offset(selected)));
   for(const [id,delta] of [['earlierShot',-1],['laterShot',1]])button(id,async()=>{

@@ -29,3 +29,17 @@ export function srt(cues,from=0,to=Infinity){
   function time(value){const ms=Math.round(value*1000);return [Math.floor(ms/3600000),Math.floor(ms/60000)%60,Math.floor(ms/1000)%60].map(n=>String(n).padStart(2,'0')).join(':')+','+String(ms%1000).padStart(3,'0');}
   return cues.filter(c=>c.end>from && c.at<to && c.end>c.at && c.text?.trim()).map((c,i)=>(i+1)+'\n'+time(Math.max(0,c.at-from))+' --> '+time(Math.min(c.end,to)-from)+'\n'+[c.text,c.translation].filter(Boolean).join('\n')+'\n').join('\n');
 }
+
+export function trimFrames(shots,index,frames,fps,mode,media){
+  if(!Number.isInteger(frames)||!Number.isFinite(fps)||fps<=0)throw Error('Choose a valid frame adjustment.');
+  const result=structuredClone(shots),left=result[index],right=result[index+1],delta=frames/fps;
+  if(!left||mode==='roll'&&!right)throw Error('Select a shot with a following cut.');
+  if(mode==='roll'){left.end+=delta*left.speed;right.start+=delta*right.speed;if(right.cutaway)right.cutawayStart=(right.cutawayStart||0)+delta*right.speed;}
+  else if(mode==='slip'){left.start+=delta*left.speed;left.end+=delta*left.speed;if(left.cutaway)left.cutawayStart=(left.cutawayStart||0)+delta*left.speed;}
+  else throw Error('Unknown trim mode.');
+  for(const s of result){
+    if(s.start<-.000001||s.end>media[s.asset].duration+.000001||seconds(s)<1/fps-.000001||s.cutaway&&(s.cutawayStart<0||s.cutawayStart+s.end-s.start>media[s.cutaway].duration+.000001))throw Error('No source frames available for this trim.');
+    s.start=Math.max(0,s.start);s.end=Math.min(s.end,media[s.asset].duration);
+  }
+  return result;
+}

@@ -35,6 +35,7 @@ struct Edit: Codable, Equatable {
     var source = "", hook = "", banner = "", watermark = "", host = "", music = ""
     var hookSeconds = 3.0, trimIn = 0.0, trimOut = 0.0, musicVolume = 0.35
     var mute = false, replaceMusic = false, sharpen = false
+    var bedOnly:Bool?
     var grade = "Original", framing = "Original", resolution = "Source"
     var crop: Region?, removal: Region?
     var focusPoints:[FocusPoint]?, speechSpans:[SpeechSpan]?
@@ -311,7 +312,7 @@ enum Renderer {
                 if !terms.isEmpty {envelope+=",volume='1+"+terms.joined(separator:"+")+"':eval=frame"}
             }
             graph+=";[\(next):a:0]"+envelope+"[music]"
-            if original {graph+=";[\(originalStream)][music]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.97[audio]";audio="[audio]"} else {audio="[music]"}
+            if original && e.bedOnly != true {graph+=";[\(originalStream)][music]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.97[audio]";audio="[audio]"} else {audio="[music]"}
         } else if original && !frame {audio=originalStream}
         if e.proxy==true && !frame {
             graph+=";"+video+"scale=w='min(iw,640)':h='min(ih,640)':force_original_aspect_ratio=decrease:force_divisible_by=2[proxy]"

@@ -1,3 +1,5 @@
+import {finishingCues} from './bridge/finishing-cues.mjs';
+import {frameDelivery,demuxAudio} from './bridge/frame-delivery.mjs';
 import {publishingDraft,heartModule} from './bridge/import-post.mjs';
 import {accompanyingPost} from './bridge/post-file.mjs';
 import {conform,soundMetrics,shotGrade} from './bridge/sequence.mjs';
@@ -24,10 +26,11 @@ const port=8937, local='http://127.0.0.1:'+port;
 const allowed=new Set([local,'https://anilgupta2606.github.io']);
 const assets={'/':'index.html','/index.html':'index.html','/edit-session.mjs':'edit-session.mjs','/app.js':'app.js','/studio.css':'studio.css'};
 for(const ext of ['html','css','mjs'])assets['/finishing.'+ext]='finishing.'+ext;
-for(const name of ['sequence','cut-room','titles','title-fonts'])assets['/'+name+'.mjs']=name+'.mjs';
+for(const name of ['sequence','cut-room','titles','title-fonts','offline-mix','shared-layers'])assets['/'+name+'.mjs']=name+'.mjs';
 for(const name of fs.readdirSync(path.join(root,'fonts')).filter(name=>name.endsWith('.ttf')))assets['/fonts/'+name]='fonts/'+name;
 let fontCatalog;
-const types={ttf:'font/ttf',html:'text/html',css:'text/css',js:'text/javascript',mjs:'text/javascript'};
+for(const name of ['subscribe','thumb','closing-badge'])assets['/artwork/'+name+'.png']='artwork/'+name+'.png';
+const types={png:'image/png',ttf:'font/ttf',html:'text/html',css:'text/css',js:'text/javascript',mjs:'text/javascript'};
 const base=fs.mkdtempSync(path.join(os.tmpdir(),'heart-web-studio-'));
 const sessions=new Map();
 let rendering=false;
@@ -168,6 +171,13 @@ http.createServer(async(req,res)=>{
     s.busy=true;s.cancelled=false;s.abort=new AbortController();
     let background=false;
     try{
+      if(route==='/finish-audio'){await demuxAudio(s,req,res);return;}
+      if(['/frames-start','/frames-add','/frames-end','/frames-drop'].includes(route)){
+        const file=await frameDelivery(s,route,url,req);
+        if(!file)return reply(200,{ok:true});
+        res.writeHead(200,{'content-type':'video/mp4','content-length':fs.statSync(file).size});
+        await pipeline(fs.createReadStream(file),res);return;
+      }
       if(route==='/finish-delivery'){
         const input=path.join(s.dir,randomUUID()+'.capture'),dest=path.join(s.dir,randomUUID()+'.mp4');
         let size=0,complete=false;
@@ -215,6 +225,30 @@ http.createServer(async(req,res)=>{
         }catch(e){fs.rmSync(dest,{force:true});throw e;}
       }
       const opts=await json(req);
+      if(route==='/adopt-finish-export'){
+        if(!s.finishingExport)throw Error('No finished render.');
+        const saved=path.join(s.dir,randomUUID()+'.mp4'),cfg=path.join(s.dir,'finish-probe.json');
+        fs.writeFileSync(cfg,JSON.stringify({...defaults,source:s.finishingExport}));
+        const media=JSON.parse((await invocation(s,'info',cfg)).stdout);
+        fs.linkSync(s.finishingExport,saved);if(s.lastExport)fs.rmSync(s.lastExport.file,{force:true});
+        s.lastExport={file:saved,media,edit:settings(s,opts)};delete s.analyses?.export;return reply(200,{ok:true});
+      }
+      if(route==='/finish-host'){
+        const file=s.files.host||(opts.defaultHost?s.defaultHost:null);
+        if(!file)throw Error('No host selected.');
+        const ext=path.extname(file).slice(1).toLowerCase();
+        res.writeHead(200,{'content-type':({mov:'video/quicktime',mp4:'video/mp4',png:'image/png',webp:'image/webp'})[ext]||'image/jpeg'});
+        await pipeline(fs.createReadStream(file),res);return;
+      }
+      if(route==='/finish-cues'){
+        const edit=settings(s,opts);
+        if(!s.media.audio)return reply(200,{cues:[]});
+        await prepareAudio(root,s,edit,{...opts,captions:true,muteVoice:false},path.join(s.dir,'progress'));
+        if(!edit.captionFile)throw Error('Caption timing is unavailable.');
+        const ass=edit.captionFile.endsWith('.ass');
+        return reply(200,{cues:finishingCues(fs.readFileSync(edit.captionFile,'utf8'),ass),styled:ass});
+
+      }
       if(route==='/export-package'){
         const exported=opts.finishing===true?s.finishingExport:s.lastExport?.file;
         if(!exported || typeof opts.markdown!=='string' || !opts.markdown.trim())throw Error('Export a video and provide its publishing document.');
@@ -391,6 +425,11 @@ http.createServer(async(req,res)=>{
       if(Array.isArray(opts.focusOverrides) && opts.focusOverrides.length>focusLimit)throw Error('A project can have at most 48 tracking corrections.');
       const original=route==='/preview' && opts.original===true;
       const edit=original?{...defaults,source:s.files.source}:settings(s,opts),cfg=path.join(s.dir,'edit.json');
+      if(opts.finishBase||opts.finishBed){
+        edit.host='';edit.hook='';edit.banner='';edit.watermark='';edit.subscribeStyle='off';
+        if(opts.finishBase){if(edit.music&&edit.replaceMusic)edit.mute=true;edit.music='';}
+        else edit.bedOnly=true;
+      }
       const ranges=original?{}:opts.layers||{};
           edit.layers={};
           for(const key of ['hook','banner','watermark','host','sticker','badge']){

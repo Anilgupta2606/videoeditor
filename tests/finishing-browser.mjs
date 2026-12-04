@@ -130,7 +130,16 @@ try {
   await set('presetName', 'Test preset');
   await click('savePreset');
   await click('applyPreset');
+  const projectName='Night cut';
+  await set('projectName',projectName);await click('saveProject');await wait("document.querySelector('#projectLibrary').selectedOptions[0]?.text==='Night cut'");
+  await click('duplicateProject');await wait("document.querySelector('#notice').textContent.includes('Editing the duplicate')");
+  assert.equal(await evaluate("document.querySelector('#projectLibrary').options.length"),2);
+  await set('projectLibrary',await evaluate("Array.from(document.getElementById('projectLibrary').options).find(o=>o.text==='Night cut').value"));
+  await click('restoreProject');await wait("document.querySelector('#notice').textContent==='Opened Night cut'");
   await click('queue');
+  const chooseTitle="(()=>{const el=document.querySelector('#selected');el.value=[...el.options].find(o=>o.text==='ANIME NIGHT').value;el.dispatchEvent(new Event('change'));})()";
+  await evaluate(chooseTitle);
+  await set('opacity',0);
   await click('deliver');
   await wait(
     "document.querySelector('#jobs a')||document.querySelector('#jobs').textContent.includes('Failed')",
@@ -161,6 +170,14 @@ try {
   assert.ok(info.streams.some((s) => s.codec_name === 'h264'));
   assert.ok(info.streams.some((s) => s.codec_name === 'aac'));
   assert.ok(+info.format.duration > 1.7);
+  const v=info.streams.find(s=>s.codec_type==='video');
+  assert.equal(Number(v.nb_frames),Math.round(Number(v.duration)*30));
+  await wait("!document.getElementById('deliver').disabled");
+  await evaluate(chooseTitle);assert.equal(+await evaluate("document.getElementById('opacity').value"),0);
+  await evaluate("document.querySelector('#audioLanes button').click()");
+  await wait("document.querySelector('#stemLinks a')");
+  const wav=await call('Runtime.evaluate',{expression:"(async()=>{const r=await fetch(document.querySelector('#stemLinks a').href);const b=new Uint8Array(await r.arrayBuffer());return [String.fromCharCode(...b.slice(0,4)),b.length,b.slice(44).some(v=>v!==0)]})()",awaitPromise:true,returnByValue:true});
+  assert.deepEqual([wav.result.value[0],wav.result.value[2]],['RIFF',true]);
   const raw = execFileSync(ff, [
     '-v',
     'error',
