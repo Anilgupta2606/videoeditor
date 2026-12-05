@@ -24,7 +24,7 @@ const root=path.dirname(fileURLToPath(import.meta.url));
 const worker=path.join(root,'.build/StudioWorker.app/Contents/MacOS/StudioWorker');
 const port=8937, local='http://127.0.0.1:'+port;
 const allowed=new Set([local,'https://anilgupta2606.github.io']);
-const assets={'/':'index.html','/index.html':'index.html','/edit-session.mjs':'edit-session.mjs','/app.js':'app.js','/studio.css':'studio.css'};
+const assets={'/':'index.html','/index.html':'index.html','/edit-session.mjs':'edit-session.mjs','/app.js':'app.js','/studio.css':'studio.css','/feature-help.css':'feature-help.css','/feature-help.mjs':'feature-help.mjs'};
 for(const ext of ['html','css','mjs'])assets['/finishing.'+ext]='finishing.'+ext;
 for(const name of ['sequence','cut-room','titles','title-fonts','offline-mix','shared-layers'])assets['/'+name+'.mjs']=name+'.mjs';
 for(const name of fs.readdirSync(path.join(root,'fonts')).filter(name=>name.endsWith('.ttf')))assets['/fonts/'+name]='fonts/'+name;

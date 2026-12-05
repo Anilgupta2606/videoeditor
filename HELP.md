@@ -2,6 +2,8 @@
 
 [Open HEART Studio](https://anilgupta2606.github.io/videoeditor/) · [Open directly on your Mac](http://127.0.0.1:8937/)
 
+Hover over a small ⓘ beside a feature for an explanation and how to use it. You can also focus it with Tab or tap it. Press Escape or tap elsewhere to close it.
+
 ## Make your first Short
 
 1. Click **Import video**, or expand **Import from a link** and paste a public Instagram Reel, YouTube video or YouTube Shorts URL.
