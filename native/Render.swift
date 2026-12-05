@@ -33,7 +33,7 @@ struct LayerRange: Codable, Equatable {var start:Double,end:Double,x:Double,y:Do
 struct MusicRange: Codable, Equatable {var start:Double,end:Double,gain:Double,fadeIn:Double,fadeOut:Double}
 struct Edit: Codable, Equatable {
     var source = "", hook = "", banner = "", watermark = "", host = "", music = ""
-    var hookSeconds = 3.0, trimIn = 0.0, trimOut = 0.0, musicVolume = 0.35
+    var hookSeconds = 3.0, trimIn = 0.0, trimOut = 0.0, musicVolume = 0.35, musicStartOffset = 0.0
     var mute = false, replaceMusic = false, sharpen = false
     var bedOnly:Bool?
     var grade = "Original", framing = "Original", resolution = "Source"
@@ -316,7 +316,7 @@ enum Renderer {
         }
         var audio:String?
         if !frame && !e.music.isEmpty {
-            args += ["-stream_loop","-1","-ss",stamp(offset),"-protocol_whitelist","file,pipe","-i",e.music]
+            args += ["-stream_loop","-1","-ss",stamp(e.musicStartOffset),"-protocol_whitelist","file,pipe","-i",e.music]
             var envelope=""
             if original, let speech=e.speechSpans, !speech.isEmpty {
                 // FFmpeg changes the bed gain at speech boundaries on the source clock.

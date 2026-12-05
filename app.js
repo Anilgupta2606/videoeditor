@@ -93,7 +93,7 @@ async function act(fn){
 function settings(){
   const s={...regions,focusOverrides:[...focusOverrides]};
   for(const id of ['hook','banner','watermark','grade','framing','resolution','captionEngine','captionPreset','captionPosition','hostSide','subscribeStyle','topic','profile','market'])s[id]=$(id).value;
-  for(const id of ['trimIn','trimOut','hookSeconds','removalStart','removalEnd','musicVolume','position'])s[id]=Number($(id).value);
+  for(const id of ['trimIn','trimOut','hookSeconds','removalStart','removalEnd','musicVolume','musicStartOffset','position'])s[id]=Number($(id).value);
   for(const id of ['mute','replaceMusic','sharpen','aiFill','captions','muteVoice','smartCrop','duckMusic','bannerLow'])s[id]=$(id).checked;
   for(const key of ['hook','banner']){
     s[key+'Enabled']=$(key+'Enabled').checked;for(const style of ['Bold','Italic'])s[key+style]=$(key+style).checked;s[key+'Font']=$(key+'Font').value;s[key+'Color']=$(key+'Color').value;
