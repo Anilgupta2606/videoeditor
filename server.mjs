@@ -6,7 +6,7 @@ import {conform,soundMetrics,shotGrade} from './bridge/sequence.mjs';
 import {srt} from './sequence.mjs';
 import {withinTrim,focusLimit} from './edit-session.mjs';
 import {englishSpeech,analyze,report,evidence,speechWindows,openingSuggestions,transcriptFor} from './bridge/footage.mjs';
-import {task,prepareAudio,chart,correctedCaptions} from './bridge/audio.mjs';
+import {task,trackJob,prepareAudio,chart,correctedCaptions} from './bridge/audio.mjs';
 import {importLink} from './import-link.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -38,9 +38,8 @@ let rendering=false;
 const defaults={hookFont:"Classic",bannerFont:"Classic",hookBold:true,bannerBold:true,hookItalic:false,bannerItalic:false,hookColor:"#ffffff",bannerColor:"#ffffff",subscribeStyle:"off",smartCrop:false,duckMusic:false,hostSide:'left',bannerLow:false,source:'',host:'',music:'',hook:'',banner:'',watermark:'',hookSeconds:3,trimIn:0,trimOut:0,musicVolume:.35,musicStartOffset:0,mute:false,replaceMusic:false,sharpen:false,grade:'Original',framing:'Original',resolution:'Source',removalStart:0,removalEnd:0,removalEnabled:false,watermarkOpacity:.32};
 const roles={cutaway:['mp4','mov','m4v','mkv','webm'],source:['mp4','mov','m4v','mkv','webm'],host:['png','jpg','jpeg','webp','mp4','mov'],music:['wav','mp3','m4a','aac','flac','ogg']};
 const mime='application/json';
-const invocation=(s,...args)=>{const pending=run(worker,args,{encoding:'buffer',maxBuffer:16*1024*1024,env:{...process.env,STUDIO_WEB:'1'}});
-  s.process=pending.child;
-  return pending.catch(e=>{throw Error(s.cancelled?'Cancelled.':String(e.stderr || 'Renderer unavailable').slice(-500));}).finally(()=>{if(s.process===pending.child)s.process=null;});
+const invocation=async(s,...args)=>{s.abort.signal.throwIfAborted();const pending=run(worker,args,{encoding:'buffer',maxBuffer:16*1024*1024,env:{...process.env,STUDIO_WEB:'1'}});
+  return trackJob(s,pending).catch(e=>{throw Error(s.cancelled?'Cancelled.':String(e.stderr || 'Renderer unavailable').slice(-500));});
 };
 const nonLatin=text=>Array.from(text).some(c=>/\p{L}/u.test(c)&&!/\p{Script=Latin}/u.test(c));
 async function translateEnglish(s,text){
@@ -142,7 +141,7 @@ http.createServer(async(req,res)=>{
     res.setHeader('x-content-type-options','nosniff');
     if(origin){res.setHeader('access-control-allow-origin',origin);res.setHeader('vary','Origin');}
     if(req.method==='OPTIONS'){
-      res.writeHead(204,{'access-control-allow-methods':'POST, GET','access-control-allow-headers':'content-type,x-studio-session,x-studio-request','access-control-allow-private-network':'true'});return res.end();
+      res.writeHead(204,{'access-control-allow-methods':'POST, GET','access-control-allow-headers':'content-type,x-studio-session,x-studio-request,x-studio-operation','access-control-allow-private-network':'true'});return res.end();
     }
     if(req.method==='GET' && Object.hasOwn(assets,route)){
       const file=assets[route];res.writeHead(200,{'content-type':types[file.split('.').pop()]});return fs.createReadStream(path.join(root,file)).pipe(res);
@@ -164,12 +163,16 @@ http.createServer(async(req,res)=>{
       return fs.createReadStream(result).on('error',()=>res.destroy()).pipe(res);
     }
     if(req.method!=='POST') return reply(404,{error:'Unknown operation.'});
+    const operation=req.headers['x-studio-operation'];
     if(route==='/cancel'){
-      if(s.busy){s.cancelled=true;s.abort?.abort();if(s.process?.pid)await run('/bin/sh',[path.join(root,'bridge/cancel.sh'),String(s.process.pid)]);}
+      if(operation)s.lastCancelled=operation;
+      if(s.busy && (!operation || !s.operation || operation===s.operation)){s.cancelled=true;s.abort.abort();await s.finished;}
       return reply(200,{});
     }
+    if(operation && operation===s.lastCancelled)return reply(409,{error:'Operation cancelled.'});
     if(s.busy) return reply(409,{error:'The current operation is still running.'});
-    s.busy=true;s.cancelled=false;s.abort=new AbortController();
+    s.operation=operation;s.busy=true;s.cancelled=false;s.abort=new AbortController();
+    let finish; s.finished=new Promise(resolve=>{finish=resolve;});
     let background=false;
     try{
       if(route==='/finish-audio'){await demuxAudio(s,req,res);return;}
@@ -225,7 +228,7 @@ http.createServer(async(req,res)=>{
           s.files[role]=dest;s.state='idle';return reply(200,info);
         }catch(e){fs.rmSync(dest,{force:true});throw e;}
       }
-      const opts=await json(req);
+      const opts=await json(req);s.abort.signal.throwIfAborted();
       if(route==='/adopt-finish-export'){
         if(!s.finishingExport)throw Error('No finished render.');
         const saved=path.join(s.dir,randomUUID()+'.mp4'),cfg=path.join(s.dir,'finish-probe.json');
@@ -271,8 +274,7 @@ http.createServer(async(req,res)=>{
         const dest=path.join(s.dir,randomUUID()+'.mkv');
         try{
           const job=run(bin,['--ignore-config','--js-runtimes','node:'+process.execPath,'--no-playlist','--no-progress','--no-cache-dir','--max-filesize','1G','--match-filter','!is_live & duration <=? 3600','-f','bv*+ba/b','--remux-video','mkv','--merge-output-format','mkv','--ffmpeg-location',fs.existsSync('/opt/homebrew/bin/ffmpeg')?'/opt/homebrew/bin':'/usr/local/bin','-o',dest.slice(0,-3)+'%(ext)s',link.url],{timeout:900000,maxBuffer:1024*1024});
-          s.process=job.child;
-          await job;
+          await trackJob(s,job);
           if(!fs.existsSync(dest))throw Error('The video is unavailable or exceeds the import limit.');
           const cfg=path.join(s.dir,'probe.json');fs.writeFileSync(cfg,JSON.stringify({...defaults,source:dest}));
           const info=JSON.parse((await invocation(s,'info',cfg)).stdout);
@@ -287,7 +289,7 @@ http.createServer(async(req,res)=>{
             throw Error('Instagram restricted this Reel. If you have the video file, choose Import video.');
           throw Error(detail.slice(-300));
         }
-        finally{s.process=null;}
+
       }
       if(route==='/compose'){
         const info=await conform(s,opts.shots,async source=>{
@@ -495,8 +497,8 @@ http.createServer(async(req,res)=>{
           if(s.lastExport)fs.rmSync(s.lastExport.file,{force:true});
           s.lastExport={file:saved,media,edit:{...edit,captions:opts.captions,captionPosition:opts.captionPosition}};
         }
-      })().then(()=>{s.state=s.cancelled?'cancelled':'done';},e=>{s.state=s.cancelled?'cancelled':'error';s.error=e.message;}).finally(()=>{rendering=false;s.busy=false;s.used=Date.now();});
+      })().then(()=>{s.state=s.cancelled?'cancelled':'done';},e=>{s.state=s.cancelled?'cancelled':'error';s.error=e.message;}).finally(()=>{rendering=false;s.busy=false;s.used=Date.now();finish();});
       return reply(202,{});
-    }finally{if(!background)s.busy=false;}
+    }finally{if(!background){s.busy=false;finish();}}
   }catch(e){if(!res.headersSent && !res.destroyed) reply(400,{error:e.message});}
 }).listen(port,'127.0.0.1');

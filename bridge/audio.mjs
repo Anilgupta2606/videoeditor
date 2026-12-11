@@ -1,17 +1,24 @@
 import fs from 'node:fs';
 import os from 'node:os';
-import {pathToFileURL} from 'node:url';
+import {pathToFileURL,fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 const exec=promisify(execFile);
 
+const stopper=new URL('./cancel.sh',import.meta.url);
+export async function trackJob(session, job){
+  const signal=session.abort?.signal;
+  const stop=()=>{if(job.child.pid && job.child.exitCode===null && job.child.signalCode===null)
+    exec('/bin/sh',[fileURLToPath(stopper),String(job.child.pid)]).catch(()=>{});};
+  signal?.addEventListener('abort',stop,{once:true});
+  if(signal?.aborted)stop();
+  try{return await job;}finally{signal?.removeEventListener('abort',stop);}
+}
 export async function task(session,bin,args,env=process.env){
   if(session.cancelled)throw Error('Cancelled.');
   const job=exec(bin,args,{env,maxBuffer:8*1024*1024});
-  session.process=job.child;
-  try{return await job;}catch(e){throw Error(session.cancelled?'Cancelled.':String(e.stderr || e.message).slice(-450));}
-  finally{if(session.process===job.child)session.process=null;}
+  try{return await trackJob(session,job);}catch(e){throw Error(session.cancelled?'Cancelled.':String(e.stderr || e.message).slice(-450));}
 }
 export async function prepareAudio(root,s,edit,opts,progress){
   const ff=['/opt/homebrew/bin/ffmpeg','/usr/local/bin/ffmpeg'].find(fs.existsSync);

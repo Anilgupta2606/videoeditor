@@ -38,7 +38,7 @@ A generated draft appears in the **YouTube** tab. Studio keeps the generated Mar
 | **Color grade** | Choose Original, Vivid, Warm, Cool, Brighten, Contrast, Monochrome, Vignette or Denoise. **Sharpen detail** can be combined with a grade. |
 | **Play edited preview** | Renders up to six seconds from the playhead. Click an overlay on the timeline to preview its section. |
 | **Compare at playhead** | Compare the original and edited picture at the same time. Use this after cropping, grading or placing an overlay. |
-| **Cancel** | Stops an active operation. Wait for the status to update before retrying. |
+| **Cancel** | Click once to stop the current operation, including an AI watermark preview or export. When the message changes from “Stopping this operation…” to “Operation cancelled.”, you can start another edit. |
 
 ## Titles and overlays
 

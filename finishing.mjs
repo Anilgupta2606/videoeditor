@@ -1021,7 +1021,9 @@ button('deliver', async () => {
     if(!session)session=(await (await req('/session','{}')).json()).id;
     for (const j of jobs.filter((j) => j.state === 'Queued')) {
       try {
+        if(abort)throw Error('Cancelled.');
         await loadSnapshot(j.project);
+        if(abort)throw Error('Cancelled.');
         $('format').value=j.format;canvasSize();
         j.state='Rendering';jobsList();deliveryAbort=new AbortController();
         const mp4=await capture(j);
@@ -1035,12 +1037,14 @@ button('deliver', async () => {
               )
             ).blob()
           : mp4;
+        if(abort)throw Error('Cancelled.');
         j.url = URL.createObjectURL(result);
         j.state = 'Download';
         jobsList();
       } catch (e) {
         j.state = abort ? 'Cancelled' : 'Failed';
         jobsList();
+        if(abort){note('Render cancelled.');break;}
         throw e;
       }
     }
@@ -1057,6 +1061,7 @@ button('deliver', async () => {
 });
 button('stop', async () => {
   if (rendering) {
+    note('Stopping the render…');
     abort = true;
     deliveryAbort?.abort();
     if (session) await req('/cancel', '{}');

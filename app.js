@@ -72,23 +72,31 @@ function updateTimeline(){
   showTracks();
 }
 let regions={},removalApplied=false;
-const status=msg=>{$('status').textContent=msg;};
+let operation, operationId, stopRequest;
+const status=msg=>{if(!stopRequest)$('status').textContent=msg;};
 function lock(value){
-  busy=value;document.body.classList.toggle('busy',busy);$('cancel').hidden=!value;
+  $('cancel').textContent='Cancel';$('cancel').disabled=false;busy=value;document.body.classList.toggle('busy',busy);$('cancel').hidden=!value;
   for(const id of ['controls','export','preview','position','compare']) $(id).disabled=busy || !loaded;
   if(!busy && loaded){showTracks();room?.record();}
   $('source').disabled=busy || !session;$('importLink').disabled=busy || !session;
 }
 async function request(route,options={}){
-  const res=await fetch(api+route,{...options,headers:{'x-studio-request':'1','x-studio-session':session,...options.headers}});
+  const res=await fetch(api+route,{signal:operation?.signal,...options,headers:{'x-studio-request':'1','x-studio-session':session,...(operationId?{'x-studio-operation':operationId}:{}),...options.headers}});
   if(!res.ok) throw Error((await res.json()).error || 'Request failed.');
   return res;
 }
 function post(route,value){const {postText,...payload}=value||{};return request(route,{method:'POST',body:JSON.stringify(payload),headers:{'content-type':'application/json'}});}
 async function act(fn){
   if(busy)return;
+  operation=new AbortController();operationId=crypto.randomUUID();
   lock(true);
-  try{await fn();}catch(e){status(e.message);}finally{lock(false);}
+  try{await fn();}catch(e){status(e.message);}finally{
+    if(stopRequest){
+      const message=await stopRequest;
+      stopRequest=null;status(message);
+    }
+    operation=null;operationId=null;lock(false);
+  }
 }
 function settings(){
   const s={...regions,focusOverrides:[...focusOverrides]};
@@ -306,7 +314,14 @@ async function renderEdit(name,edit,autoplay=true){
     }else status('MP4 ready. Add publishing text in YouTube and export again to include post.md.'+captionNote);
   }
 }
-$('cancel').onclick=async()=>{try{linked()?.cancel();await post('/cancel',{});status('Cancellation requested.');}catch(e){status(e.message);}};
+$('cancel').onclick=()=>{
+  if(!operation || stopRequest)return;
+  status('Stopping this operation…');$('cancel').textContent='Stopping…';$('cancel').disabled=true;
+  stopRequest=request('/cancel',{method:'POST',body:'{}',signal:AbortSignal.timeout(30000)})
+    .then(()=>'Operation cancelled.',e=>'Could not confirm the stop on your Mac. '+e.message);
+  operation.abort();
+  linked()?.cancel();
+};
 for(const id of ['removalStart','removalEnd'])$(id).oninput=()=>{removalApplied=false;status('Press Apply to use the new range.');};
 $('applyArea').onclick=()=>{
   const {removalStart,removalEnd}=settings();
@@ -502,7 +517,7 @@ try{const connected=await(await post('/session',{})).json();session=connected.id
 catch{status('Studio could not reach the Mac bridge. Allow local network access, or open the local editor.');$('localEditor').hidden=location.origin===api;}
 
 let finishingData,finishingKey,linkReady=false,baseKey='',baseVideo,bedKey='',bedFile;
-function linked(){return linkReady&&$('finishFrame').contentWindow?.studioTimeline;}
+function linked(){return linkReady ? $('finishFrame').contentWindow?.studioTimeline : null;}
 $('finishDialog').addEventListener('cancel',e=>{e.preventDefault();$('finishFrame').contentWindow?.postMessage({type:'finish-leave'},location.origin)});
 $('finish').onclick=()=>act(async()=>{
   await syncTimeline();$('finishDialog').showModal();
