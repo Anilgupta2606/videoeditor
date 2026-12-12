@@ -32,8 +32,8 @@ A generated draft appears in the **YouTube** tab. Studio keeps the generated Mar
 | --- | --- |
 | **Start / End** | Enter seconds on the current sequence timeline. Leave the end at zero or empty to use the remaining duration. |
 | **Format** | **Original** keeps the aspect ratio. **9:16 fit** keeps the full picture with padding as needed. **9:16 fill** crops the picture to fill the frame. |
-| **Crop selected shot** | Click a shot in the edit timeline, choose **Crop selected shot**, then drag around what you want to keep. Studio fits that area into the project frame. **Clear shot crop** restores that shot. |
-| **Draw crop** | In **Edit timeline**, click **Crop whole video** and drag a rectangle around the picture you want to keep. The crop applies to the whole edit. **Clear crop** removes it. A drawn crop takes precedence over tracking. |
+| **Crop shot edges** | Click a shot in the edit timeline, choose **Crop shot edges**, then drag around what you want to keep. Studio fits that area into the project frame. **Clear shot crop** restores that shot. |
+| **Draw crop** | In **Edit timeline**, click **Crop picture edges** and drag a rectangle around the picture you want to keep. The crop changes the visible picture throughout the edit. To remove time, click **Trim video length** and set **Keep from** and **Keep until** in seconds. **Clear crop** removes it. A drawn crop takes precedence over tracking. |
 | **Follow subject in 9:16 fill** | Follows sampled positions. For a correction, scrub to the problem frame, click **Set subject at playhead**, then click the subject. |
 | **Resolution** | Choose Source, Full HD or 4K. Higher output resolutions upscale the picture. |
 | **Color grade** | Choose Original, Vivid, Warm, Cool, Brighten, Contrast, Monochrome, Vignette or Denoise. **Sharpen detail** can be combined with a grade. |
@@ -59,7 +59,7 @@ A generated draft appears in the **YouTube** tab. Studio keeps the generated Mar
 | --- | --- |
 | **Host** | Studio uses your existing HEART commentary picture when available. Turn it off with the checkbox. A custom host picture or clip takes precedence. Choose **Left** or **Right** for the default corner. Recent pictures are available in this browser. |
 | **Channel presets** | Select Anime or Mystery. **Save branding** stores the current branding for that channel. **Apply branding** recalls it, and **Reuse previous branding** carries branding from the previous edit. |
-| **Like and subscribe** | Choose **Off**, **Animated sticker only**, the **Copyshort** closing badge, or **Both**. The sticker needs at least 9 seconds of trimmed footage. The closing badge needs at least 6 seconds and normally appears for the final 1.8 seconds. **Preview like and subscribe** jumps to the first eligible overlay. |
+| **Like and subscribe** | Choose **Off**, **Animated sticker only**, the **Copyshort** closing badge, or **Both**. The sticker needs at least 9 seconds of trimmed footage. The closing badge follows the new end after trimming or cutting. By default it appears for the final 1.8 seconds, or the whole clip if shorter. **Preview like and subscribe** jumps to the first eligible overlay. |
 | **Add a watermark** | Enter **Watermark text** and adjust **Watermark opacity**. Use **Layers** to change its timing and position. |
 | **Remove a watermark** | Scrub to a clear frame, click **Draw area**, and drag a rectangle around the mark. Enter the time range and click **Apply selected area and times**. Leave **Until** empty for the rest of the video. Use **AI fill on this Mac** if installed, or use the standard removal filter. Preview to check the result as the background moves. |
 
@@ -157,3 +157,14 @@ In **Titles**, each layer has its own **Text style** menu. Choose Classic, Anime
 Choose **Picture → Whole-video filter** to apply one look from start to finish. To compare looks first, move the playhead to a representative frame and click **Preview filters at playhead**. Select a thumbnail to apply its look across the sequence, including previews and export. Choose **Original** to clear the global filter. You can refresh the gallery at another frame. The gallery includes Teal & Copper, Rose Mist, Forest Green, Desert Dust, Lavender Dusk, Anime Pop, Pastel Bloom, Deep Ocean, Midnight Thriller, Retro Sepia, Faded Print, Graphic Ink and the original Studio looks.
 
 **Picture → Sharpen detail** applies an unsharp mask on export. With **Original** framing, Full HD scales the shorter edge to 1080 pixels and 4K to 2160 while keeping the aspect ratio. Before linking the Finishing timeline, the edited playback proxy fits inside 640 × 640 for speed. Use the exported file to judge detail at full size.
+
+
+## Face
+
+1. Select a shot in the edit timeline. Pause where the commentator is facing the camera.
+2. Open **Face** and click **Find faces at playhead**. If there are several people, click the commentator’s thumbnail.
+3. Choose **AI man** or **AI woman**, upload a clear portrait of one person, or open **Describe an AI face**. For a description, choose Man or Woman and click **Generate on this Mac** with the Draw Things HTTP server running.
+4. Click **Preview replacement** and play the sample with sound. Check the lips, eyes and face edges before clicking **Apply to selected shot**.
+5. Play the edited timeline or export normally. Use **Undo** to reverse the change. When saving a project for later, also download **Save replacement clip for relinking**.
+
+The preview shows up to three seconds at source speed. The applied shot follows your timeline speed and uses the original audio. Studio fits the portrait to the speaker’s facial movements. Hair and clothing come from the source video. A side view, a covered face or a fast turn can interrupt tracking. Studio skips frames when it cannot identify the speaker confidently.

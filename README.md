@@ -75,3 +75,8 @@ Under **Brand → Like and subscribe**, choose the sticker alone (9 seconds mini
 ## Titles on import
 
 Studio reads existing HEART hook and banner blocks when a video comes with a publishing document. Otherwise, the Mac uses sampled footage, visible text and available speech with HEART’s publishing rules to draft the post and fill missing titles. The generated Markdown stays in the session until you choose to save it. In **Titles**, request more footage-based pairs, choose a pair, or edit either line. Uncheck **Use hook** or **Use banner** to omit it while retaining the text. **Place hook in preview** and **Place banner in preview** open a framed still: drag the words to move them and the arrow to resize. Use Preview to check timing. In **Brand**, HEART’s commentary picture is the default host when available. A custom host takes precedence, and you can switch the default off.
+
+
+### Local face replacement
+
+Run `./install-face.sh` once on the bridge Mac with Python 3.12 installed. This installs MediaPipe Face Landmarker and OpenCV SFace under `~/Library/Application Support/HEART Studio/Face`. Built-in and uploaded portraits work locally. Generating a portrait from a description uses the local Draw Things HTTP server. See **Face** in [HELP.md](HELP.md).

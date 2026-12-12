@@ -90,3 +90,9 @@ fieldset p:empty,fieldset div:empty,[hidden]{display:none!important}
 @font-face{font-family:"BarlowCondensed-ExtraBold";src:url("./fonts/BarlowCondensed-ExtraBold.ttf") format("truetype");}
 
 .timeline-head{flex-wrap:wrap}
+
+nav [data-tool=Face]::before{content:"☻"}
+.face-choices{display:flex;flex-wrap:wrap;gap:8px}
+.face-choices button{padding:3px}.face-choices button[aria-pressed=true]{outline:2px solid currentColor}
+.face-choices img,.face-portrait{display:block;width:76px;height:86px;object-fit:cover;border-radius:6px}
+#faceSample{width:100%;max-height:290px}

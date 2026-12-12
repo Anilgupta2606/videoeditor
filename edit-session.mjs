@@ -38,7 +38,17 @@ export function overlaySpans(edit,duration){
     const at=start+Math.round(100*(length>90?Math.max(30,Math.min(length*.3,length-20)):Math.max(3,Math.min(length*.62,length-4.7))))/100;
     add('Subscribe sticker',at,at+(length>90?3.5:2.8)+.4);
   }
-  if(['brandvideo','both','copyshort'].includes(edit.subscribeStyle) && length>=6)add('Closing badge',end-1.8,end);
+  if(['brandvideo','both','copyshort'].includes(edit.subscribeStyle) && length>0)add('Closing badge',end-1.8,end);
   if(edit.removalEnabled && edit.removal)add('Watermark removal',edit.removalStart,edit.removalEnd||duration);
   return rows;
+}
+
+
+// A closing badge follows the end of the cut, including after a ripple edit.
+export function closingRange(layer, edit, duration){
+  if(!layer)return layer;
+  const end=Math.min(duration,edit.trimOut||duration);
+  const gap=layer.endGap??Math.max(0,duration-layer.end);
+  const stop=Math.max(edit.trimIn,end-gap);
+  return {...layer,start:Math.max(edit.trimIn,stop-(layer.end-layer.start)),end:stop};
 }

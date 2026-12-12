@@ -1,3 +1,4 @@
+import {closingRange} from './edit-session.mjs';
 import {trimFrames,newShot,seconds,lengthOf,slice,mappedCues,srt} from './sequence.mjs';
 
 export function cutRoom({ephemeralPost,$,act,post,request,status,settings,seek,setRemoval,draftMeter,restoreControls,refresh,preview,saveFile,attachments,relinkAttachment}){
@@ -96,6 +97,7 @@ export function cutRoom({ephemeralPost,$,act,post,request,status,settings,seek,s
     const info=await json('/compose',{shots});
     // Keep custom overlay endpoints attached to the same source frames after ripple edits.
     for(const [key,r] of Object.entries(preserveClock?{}:project.layers)){
+      if(key==='badge'){r.endGap??=Math.max(0,lengthOf(project.shots)-r.end);continue;}
       const a=locate(r.start+.00001),b=locate(Math.max(r.start,r.end-.00001));
       const remap=p=>{
         let t=0;
@@ -291,7 +293,7 @@ export function cutRoom({ephemeralPost,$,act,post,request,status,settings,seek,s
     if(name==='sticker'){const d=end-edit.trimIn;fallback.start=edit.trimIn+(d>90?Math.max(30,Math.min(.3*d,d-20)):Math.max(3,Math.min(.62*d,d-4.7)));fallback.end=Math.min(end,fallback.start+(d>90?3.9:3.2));fallback.y=.26;}
     if(name==='host'||name==='watermark'){fallback.x=name==='host'&&edit.hostSide==='left'?.04:.96;fallback.y=.93;}
     if(name==='removal'){fallback.start=edit.removalStart;fallback.end=edit.removalEnd||end;}
-    const r=project.layers[name]||fallback;$('layerRotation').value=r.rotation||0;
+    const r=resolvedLayers()[name]||fallback;$('layerRotation').value=r.rotation||0;
     for(const k of ['start','end','x','y'])$('layer'+k[0].toUpperCase()+k.slice(1)).value=r[k];
   }
   $('layerName').onchange=showLayer;
@@ -299,16 +301,20 @@ export function cutRoom({ephemeralPost,$,act,post,request,status,settings,seek,s
     if(start<0||end<=start||end>lengthOf(project.shots)+.1)throw Error('Choose layer times inside the sequence.');
     if(name==='removal'){
       if(!settings().removal)throw Error('Draw a removal region in Brand first.');setRemoval(start,end);
-    }else {project.layers[name]={start,end,x,y,rotation};if(name==='hook'||name==='banner'){ $(name+'X').value=x;$(name+'Y').value=y; }}
+    }else {project.layers[name]={start,end,x,y,rotation};if(name==='badge')project.layers[name].endGap=Math.max(0,Math.min(lengthOf(project.shots),settings().trimOut||Infinity)-end);if(name==='hook'||name==='banner'){ $(name+'X').value=x;$(name+'Y').value=y; }}
     showLayer();
   }
   button('saveLayer',async()=>range($('layerName').value,...['Start','End','X','Y','Rotation'].map(k=>Number($('layer'+k).value))));
   button('resetLayer',async()=>{delete project.layers[$('layerName').value];if(['hook','banner'].includes($('layerName').value)){for(const k of ['X','Y'])$($('layerName').value+k).value=-1;}if($('layerName').value==='removal'){setRemoval(0,0);}showLayer();});
+  function resolvedLayers(){
+    if(!project?.layers.badge)return project?.layers||{};
+    return {...project.layers,badge:closingRange(project.layers.badge,settings(),lengthOf(project.shots))};
+  }
   function renderFields(){
     if(!project)return {};
     let t=0;const musicAutomation=[];
     for(const s of project.shots){const end=t+seconds(s);if(s.musicGain!==1||s.musicFadeIn||s.musicFadeOut)musicAutomation.push({start:t,end,gain:s.musicGain,fadeIn:s.musicFadeIn||0,fadeOut:s.musicFadeOut||0});t=end;}
-    return {layers:project.layers,musicAutomation,...(project.edited?{editedCues:cues().map(({at,end,text,translation})=>({at,end,text,translation}))}:{})};
+    return {layers:resolvedLayers(),musicAutomation,...(project.edited?{editedCues:cues().map(({at,end,text,translation})=>({at,end,text,translation}))}:{})};
   }
   function rawAt(at){
     const p=locate(at),asset=p.s.cutaway||p.s.asset;
@@ -330,5 +336,15 @@ export function cutRoom({ephemeralPost,$,act,post,request,status,settings,seek,s
     else delete shots[selected].crop;
     await changeShots(shots,selectedFrame(),true);
   }
-  return {selectedShot:shot,selectedFrame,cropShot,legacy,rawAt,begin,record,restore,snapshot,coldOpen,renderFields,range,showLayer,project:()=>project};
+  async function applyFaceCover(file,target){
+    if(target!==shot())throw Error('The selected shot has changed. Find its face again.');
+    const id='clip-'+crypto.randomUUID(),info=await upload(id,file);
+    const media={name:file.name,duration:info.duration,ref:fileRef(file)};
+    const shots=structuredClone(project.shots);
+    shots[selected].cutaway=id;shots[selected].cutawayStart=0;
+    known.set(id,media);project.media[id]=media;
+    try{await changeShots(shots,selectedFrame(),true);}
+    catch(e){if(project.shots!==shots){known.delete(id);delete project.media[id];}throw e;}
+  }
+  return {resolvedLayers,applyFaceCover,selectedShot:shot,selectedFrame,cropShot,legacy,rawAt,begin,record,restore,snapshot,coldOpen,renderFields,range,showLayer,project:()=>project};
 }

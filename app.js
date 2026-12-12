@@ -1,3 +1,4 @@
+import {faceTab} from './face-tab.mjs';
 import {seconds} from './sequence.mjs';
 import {fontOptions,titleFace} from './title-fonts.mjs';
 import {readTitles,titleLayout} from './titles.mjs';
@@ -34,7 +35,7 @@ function showTracks(){
   if(currentHost||edit.useDefaultHost)spans.push({label:'Host',start:edit.trimIn,end});
   if(edit.watermark.trim())spans.push({label:'Watermark',start:edit.trimIn,end});
   for(const span of spans){
-    const layer=names[span.label],custom=room?.project()?.layers[layer];
+    const layer=names[span.label],custom=room?.resolvedLayers()[layer];
     if(custom){span.start=Math.max(edit.trimIn,custom.start);span.end=Math.min(end,custom.end);}
     if(span.end<=span.start)continue;
     const row=document.createElement('button'),bar=document.createElement('i');
@@ -162,6 +163,7 @@ $('browseFilters').onclick=()=>act(async()=>{
   markFilter();status('Choose a filter to apply it to the entire video.');
 });
 async function installSource(info,name,file=null){
+    resetFace();
     if(linked())await linked().flush();
     $('finishFrame').removeAttribute('src');finishingData=null;finishingKey='';linkReady=false;baseKey=bedKey='';baseVideo=bedFile=null;
     $('filterGallery').replaceChildren();$('filterGallery').removeAttribute('style');
@@ -217,7 +219,8 @@ for(const role of ['source','music','host']) $(role).onchange=()=>act(async()=>{
 });
 for(const b of document.querySelectorAll('[data-detach]'))b.onclick=()=>act(async()=>{const role=b.dataset.detach;await post('/clear',{role});$(role).value='';if(role==='music')currentMusic=null;assetRevision++;resetComparison();if(role==='host'){$('useDefaultHost').checked=false;currentHost=null;$('hostName').textContent='';await showFrame();}status(role+' removed.');});
 $('position').oninput=updateTimeline;
-for(const id of ['trimIn','trimOut'])$(id).addEventListener('input',updateTimeline);
+for(const id of ['trimIn','trimOut'])$(id).addEventListener('input',()=>{updateTimeline();if(loaded)room.showLayer();});
+$('timelineTrim').onclick=()=>{document.querySelector('nav [data-tool="Picture"]').click();$('trimIn').focus();};
 new MutationObserver(()=>{
   $('monitorView').textContent=!$('player').hidden?($('player').src===exportURL?'Export':$('player').dataset.original==='true'?'Original preview':'Edited preview'):loaded?($('frame').dataset.view||'Source frame'):'Empty';
 }).observe(document.querySelector('.monitor'),{subtree:true,attributes:true,attributeFilter:['hidden','src']});
@@ -287,8 +290,10 @@ $('previewSubscribe').onclick=()=>act(async()=>{
   const edit=settings(),total=Math.min(edit.trimOut||duration,duration)-edit.trimIn;
   if(edit.subscribeStyle==='off')throw Error('Choose a like and subscribe style first.');
   if(edit.subscribeStyle==='sticker'&&total<9)throw Error('The animated sticker needs 9 seconds of trimmed footage.');
-  if(total<6)throw Error('The closing badge needs at least 6 seconds of trimmed footage.');
-  const at=overlaySpans(edit,duration).find(row=>['Subscribe sticker','Closing badge'].includes(row.label)).start-edit.trimIn;
+  if(total<=0)throw Error('Set the trim end after the start.');
+  const span=overlaySpans(edit,duration).find(row=>['Subscribe sticker','Closing badge'].includes(row.label));
+  const layer=room.resolvedLayers()[span.label==='Closing badge'?'badge':'sticker'];
+  const at=Math.max(edit.trimIn,layer?.start??span.start)-edit.trimIn;
   await renderEdit('preview',{...edit,position:edit.trimIn+Math.max(0,at-.35)});
 });
 for(const name of ['preview','export'])$(name).onclick=()=>act(()=>renderEdit(name,settings()));
@@ -531,6 +536,7 @@ room=cutRoom({ephemeralPost:()=>internalDraft,$,act,post,request,status,settings
 let autosaveTimer;
 $('controls').addEventListener('input',()=>{clearTimeout(autosaveTimer);autosaveTimer=setTimeout(()=>{if(!busy && loaded)room.record();},600);});
 $('controls').addEventListener('change',()=>{if(!busy && loaded)room.record();});
+const resetFace=faceTab({$,act,post,request,room,status});
 lock(false);
 try{const connected=await(await post('/session',{})).json();session=connected.id;macFonts=connected.fonts||[];for(const role of ['hook','banner'])fontOptions($(role+'Font'),macFonts,true);status('Connected to your Mac.');lock(false);}
 catch{status('Studio could not reach the Mac bridge. Allow local network access, or open the local editor.');$('localEditor').hidden=location.origin===api;}
@@ -587,7 +593,7 @@ async function syncTimeline(){
       music=bedFile;
     }
     function visual(key,name,from,to,fields){
-      const r=proj.layers[key],start=Math.max(edit.trimIn,r?.start??from),stop=Math.min(end,r?.end??to);
+      const r=room.resolvedLayers()[key],start=Math.max(edit.trimIn,r?.start??from),stop=Math.min(end,r?.end??to);
       if(stop>start)visuals.push({link:key,name,at:start-edit.trimIn,length:stop-start,...fields,...(r?{x:r.x,y:r.y,rotation:r.rotation||0}:{})});
     }
     if(currentHost||edit.useDefaultHost){

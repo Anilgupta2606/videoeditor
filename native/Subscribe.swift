@@ -29,7 +29,7 @@ enum SubscribeOverlay {
 
     static func append(style:String,layers:[String:LayerRange]?,trim:Double,total:Double,offset:Double,length:Double,width:Int,height:Int,folder:URL,
                        args:inout [String],graph:inout String,video:inout String,next:inout Int) throws {
-        guard ["brandvideo","copyshort","both","sticker"].contains(style),total>=6 else{return}
+        guard ["brandvideo","copyshort","both","sticker"].contains(style),total>0 else{return}
         let k=Double(min(width,height))/1080
         func input(_ file:URL)->String {
             args += ["-loop","1","-framerate","30","-i",file.path]
@@ -66,7 +66,7 @@ enum SubscribeOverlay {
                 video="[cta_sticker]"
             }
         }
-        let layer=layers?["badge"],begin=layers?["badge"].map{$0.start-trim} ?? total-1.8,stop=layers?["badge"].map{$0.end-trim} ?? total
+        let layer=layers?["badge"],begin=layers?["badge"].map{$0.start-trim} ?? max(0,total-1.8),stop=layers?["badge"].map{$0.end-trim} ?? total
         guard style != "sticker",intersects(begin,stop) else{return}
         let badge=try image("closing-badge",870,168,folder){
             pill(NSRect(x:0,y:0,width:870,height:168),30,NSColor(white:0.03,alpha:0.72))

@@ -1,3 +1,4 @@
+import {faceRoute} from './bridge/face.mjs';
 import {finishingCues} from './bridge/finishing-cues.mjs';
 import {frameDelivery,demuxAudio} from './bridge/frame-delivery.mjs';
 import {publishingDraft,heartModule} from './bridge/import-post.mjs';
@@ -31,12 +32,14 @@ for(const name of fs.readdirSync(path.join(root,'fonts')).filter(name=>name.ends
 let fontCatalog;
 for(const name of ['subscribe','thumb','closing-badge'])assets['/artwork/'+name+'.png']='artwork/'+name+'.png';
 assets['/artwork/studio-logo.svg']='artwork/studio-logo.svg';
-const types={svg:'image/svg+xml',png:'image/png',ttf:'font/ttf',html:'text/html',css:'text/css',js:'text/javascript',mjs:'text/javascript'};
+for(const style of ['man','woman'])assets['/artwork/faces/'+style+'.jpg']='artwork/faces/'+style+'.jpg';
+assets['/face-tab.mjs']='face-tab.mjs';
+const types={jpg:'image/jpeg',svg:'image/svg+xml',png:'image/png',ttf:'font/ttf',html:'text/html',css:'text/css',js:'text/javascript',mjs:'text/javascript'};
 const base=fs.mkdtempSync(path.join(os.tmpdir(),'heart-web-studio-'));
 const sessions=new Map();
 let rendering=false;
 const defaults={hookFont:"Classic",bannerFont:"Classic",hookBold:true,bannerBold:true,hookItalic:false,bannerItalic:false,hookColor:"#ffffff",bannerColor:"#ffffff",subscribeStyle:"off",smartCrop:false,duckMusic:false,hostSide:'left',bannerLow:false,source:'',host:'',music:'',hook:'',banner:'',watermark:'',hookSeconds:3,trimIn:0,trimOut:0,musicVolume:.35,musicStartOffset:0,mute:false,replaceMusic:false,sharpen:false,grade:'Original',framing:'Original',resolution:'Source',removalStart:0,removalEnd:0,removalEnabled:false,watermarkOpacity:.32};
-const roles={cutaway:['mp4','mov','m4v','mkv','webm'],source:['mp4','mov','m4v','mkv','webm'],host:['png','jpg','jpeg','webp','mp4','mov'],music:['wav','mp3','m4a','aac','flac','ogg']};
+const roles={portrait:['jpg','jpeg','png','webp'],cutaway:['mp4','mov','m4v','mkv','webm'],source:['mp4','mov','m4v','mkv','webm'],host:['png','jpg','jpeg','webp','mp4','mov'],music:['wav','mp3','m4a','aac','flac','ogg']};
 const mime='application/json';
 const invocation=async(s,...args)=>{s.abort.signal.throwIfAborted();const pending=run(worker,args,{encoding:'buffer',maxBuffer:16*1024*1024,env:{...process.env,STUDIO_WEB:'1'}});
   return trackJob(s,pending).catch(e=>{throw Error(s.cancelled?'Cancelled.':String(e.stderr || 'Renderer unavailable').slice(-500));});
@@ -204,7 +207,7 @@ http.createServer(async(req,res)=>{
         const dest=path.join(s.dir,randomUUID()+'.'+ext);
         let size=0;
         try{
-          await pipeline(req,new Transform({transform(chunk,enc,cb){size+=chunk.length;cb(size>4*1024**3?Error('Maximum file size is 4 GB.'):null,chunk);}}),fs.createWriteStream(dest,{flags:'wx'}),{signal:s.abort.signal});
+          await pipeline(req,new Transform({transform(chunk,enc,cb){size+=chunk.length;cb(size>(role==='portrait'?16*1024**2:4*1024**3)?Error('File exceeds the upload limit.'):null,chunk);}}),fs.createWriteStream(dest,{flags:'wx'}),{signal:s.abort.signal});
           const draft={...defaults,source:dest};
           let info={};
           if(role==='source'||role==='cutaway'){
@@ -229,6 +232,10 @@ http.createServer(async(req,res)=>{
         }catch(e){fs.rmSync(dest,{force:true});throw e;}
       }
       const opts=await json(req);s.abort.signal.throwIfAborted();
+      if(['/face-find','/face-preview','/face-apply','/face-generate'].includes(route)){
+        const draw=async(...args)=>(await import(heartModule('sdapi.mjs'))).draw(...args);
+        return await faceRoute(route,s,opts,{root,res,reply,draw});
+      }
       if(route==='/adopt-finish-export'){
         if(!s.finishingExport)throw Error('No finished render.');
         const saved=path.join(s.dir,randomUUID()+'.mp4'),cfg=path.join(s.dir,'finish-probe.json');

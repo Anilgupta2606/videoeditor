@@ -19,6 +19,6 @@ test('loads complete publishing text only for matching footage and handles confl
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
 test('both schedules one of each eligible overlay',()=>{
-  for(const [seconds,count] of [[4,0],[7,1],[12,2]])assert.equal(overlaySpans(restoreEdit({subscribeStyle:'both'}),seconds).length,count);
+  for(const [seconds,count] of [[4,1],[7,1],[12,2]])assert.equal(overlaySpans(restoreEdit({subscribeStyle:'both'}),seconds).length,count);
   assert.deepEqual(overlaySpans(restoreEdit({subscribeStyle:'sticker'}),12).map(x=>x.label),['Subscribe sticker']);
 });
