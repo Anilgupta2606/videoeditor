@@ -88,14 +88,24 @@ async function request(route,options={}){
   return res;
 }
 function post(route,value){const {postText,...payload}=value||{};return request(route,{method:'POST',body:JSON.stringify(payload),headers:{'content-type':'application/json'}});}
-async function act(fn){
+function importStage(message){
+  $('importFeedback').hidden=false;
+  $('importBar').hidden=false;
+  $('importStage').textContent=message;
+}
+async function act(fn,importMessage=''){
   if(busy)return;
   operation=new AbortController();operationId=crypto.randomUUID();
   lock(true);
+  if(importMessage)importStage(importMessage);
   try{await fn();}catch(e){status(e.message);}finally{
     if(stopRequest){
       const message=await stopRequest;
       stopRequest=null;status(message);
+    }
+    if(importMessage){
+      $('importBar').hidden=true;
+      $('importStage').textContent=$('status').textContent;
     }
     operation=null;operationId=null;lock(false);
   }
@@ -163,6 +173,7 @@ $('browseFilters').onclick=()=>act(async()=>{
   markFilter();status('Choose a filter to apply it to the entire video.');
 });
 async function installSource(info,name,file=null){
+    importStage('Preparing the timeline and publishing details…');
     resetFace();
     if(linked())await linked().flush();
     $('finishFrame').removeAttribute('src');finishingData=null;finishingKey='';linkReady=false;baseKey=bedKey='';baseVideo=bedFile=null;
@@ -190,15 +201,18 @@ async function installSource(info,name,file=null){
       try{await suggestTitles(true);}
       catch(e){$('titleNote').textContent=e.message;}
     }else $('titleNote').textContent='Titles loaded from '+info.post.name+'.';
+    importStage('Loading the first frame…');
     room.begin(info,name,file);await showFrame();
 }
 $('importLink').onclick=()=>act(async()=>{
   status('Importing the public video on this Mac…');
   const info=await(await post('/import-link',{link:$('videoURL').value.trim()})).json();
   await installSource(info,info.name);status(info.name+' ready.');
-});
+},'Downloading the linked video on this Mac…');
 for(const role of ['source','music','host']) $(role).onchange=()=>act(async()=>{
-  const files=Array.from($(role).files),videos=files.filter(f=>/\.(mp4|mov|m4v|mkv|webm)$/i.test(f.name));
+  const files=Array.from($(role).files);
+  if(role==='source')$(role).value='';
+  const videos=files.filter(f=>/\.(mp4|mov|m4v|mkv|webm)$/i.test(f.name));
   if(role==='source' && videos.length!==1)throw Error('Choose one video and, optionally, its post.md.');
   const file=role==='source'?videos[0]:files[0];if(!file)return;
   const docs=role==='source'?files.filter(f=>/\.md$/i.test(f.name)):[];
@@ -216,7 +230,7 @@ for(const role of ['source','music','host']) $(role).onchange=()=>act(async()=>{
     try{await rememberHost(file);}catch{status('Host applied. Browser storage could not save this suggestion.');return;}
   }
   status(file.name+' ready.'+(role==='source' && $('postText').value?' Publishing details loaded in the YouTube tab.':''));
-});
+},role==='source'?'Importing the video on this Mac…':'');
 for(const b of document.querySelectorAll('[data-detach]'))b.onclick=()=>act(async()=>{const role=b.dataset.detach;await post('/clear',{role});$(role).value='';if(role==='music')currentMusic=null;assetRevision++;resetComparison();if(role==='host'){$('useDefaultHost').checked=false;currentHost=null;$('hostName').textContent='';await showFrame();}status(role+' removed.');});
 $('position').oninput=updateTimeline;
 for(const id of ['trimIn','trimOut'])$(id).addEventListener('input',()=>{updateTimeline();if(loaded)room.showLayer();});
@@ -340,6 +354,7 @@ async function renderEdit(name,edit,autoplay=true){
 }
 $('cancel').onclick=()=>{
   if(!operation || stopRequest)return;
+  if(!$('importBar').hidden && !$('importFeedback').hidden)importStage('Stopping the import…');
   status('Stopping this operation…');$('cancel').textContent='Stopping…';$('cancel').disabled=true;
   stopRequest=request('/cancel',{method:'POST',body:'{}',signal:AbortSignal.timeout(30000)})
     .then(()=>'Operation cancelled.',e=>'Could not confirm the stop on your Mac. '+e.message);

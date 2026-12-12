@@ -96,3 +96,7 @@ nav [data-tool=Face]::before{content:"☻"}
 .face-choices button{padding:3px}.face-choices button[aria-pressed=true]{outline:2px solid currentColor}
 .face-choices img,.face-portrait{display:block;width:76px;height:86px;object-fit:cover;border-radius:6px}
 #faceSample{width:100%;max-height:290px}
+
+#importFeedback{margin:10px 0;color:var(--text);overflow-wrap:anywhere}
+#importBar{display:block;width:100%;height:8px;margin-top:6px;accent-color:var(--lav)}
+#importBar[hidden]{display:none}
