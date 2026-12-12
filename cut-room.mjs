@@ -54,6 +54,7 @@ export function cutRoom({ephemeralPost,$,act,post,request,status,settings,seek,s
     $('shotList').selectedIndex=selected;$('uncover').hidden=!shot().cutaway;
     for(const [i,b] of Array.from($('shotStrip').children).entries())b.setAttribute('aria-pressed',String(i===selected));
     for(const k of shotFields)input(k).value=shot()[k]??0;
+    $('clearShotCrop').hidden=!shot().crop;
     syncFades();
   }
   function show(){
@@ -318,5 +319,16 @@ export function cutRoom({ephemeralPost,$,act,post,request,status,settings,seek,s
     project={shots,media:{base:p},tracks:{},quiet:{},layers:{},edited:false,language:''};
     selected=0;pending=null;restoreControls(edit);show();await refresh(info,edit.position||0,false);
   }
-  return {legacy,rawAt,begin,record,restore,snapshot,coldOpen,renderFields,range,showLayer,project:()=>project};
+  function selectedFrame(){
+    const start=offset(selected),end=start+seconds(shot()),at=clock();
+    return at>=start && at<end-.00001 ? at : start;
+  }
+  async function cropShot(rect, target){
+    if(target!==shot())throw Error('Select the shot again before cropping.');
+    const shots=structuredClone(project.shots);
+    if(rect)shots[selected].crop=rect;
+    else delete shots[selected].crop;
+    await changeShots(shots,selectedFrame(),true);
+  }
+  return {selectedShot:shot,selectedFrame,cropShot,legacy,rawAt,begin,record,restore,snapshot,coldOpen,renderFields,range,showLayer,project:()=>project};
 }

@@ -17,6 +17,12 @@ export function validate(shots,library){
     number(start,0,media.duration);number(end,start+.015,media.duration+.01);
     const shot=newShot(asset,start,Math.min(end,media.duration));
     for(const [key,min,max] of [['speed',.5,2],['zoomIn',1,3],['zoomOut',1,3],['x',0,1],['y',0,1],['exposure',-2,2],['temperature',-1,1],['saturation',0,2],['strength',0,1],['gain',0,2],['musicGain',0,2],['fadeIn',0,60],['fadeOut',0,60],['musicFadeIn',0,60],['musicFadeOut',0,60]])shot[key]=number(raw[key]??shot[key],min,max);
+    if(raw.crop){
+      const {x,y,w,h}=raw.crop;
+      number(x,0,1);number(y,0,1);number(w,.005,1);number(h,.005,1);
+      if(x+w>1.000001 || y+h>1.000001)throw Error('The shot crop must fit inside its source frame.');
+      shot.crop={x,y,w,h};
+    }
     if(raw.cutaway){if(!library.has(raw.cutaway))throw Error('Relink the cutaway video.');shot.cutaway=raw.cutaway;shot.cutawayStart=number(raw.cutawayStart||0,0,86400);}
     return shot;
   });
@@ -29,6 +35,10 @@ async function segment(s,dir,shot,base,index){
   let audio='0:a:0';
   if(!src.info.audio){audio=shot.cutaway?'2:a':'1:a';args.push('-f','lavfi','-i','anullsrc=r=48000:cl=stereo');}
   const k=shot.strength,filters=[`trim=duration=${duration}`,`setpts=(PTS-STARTPTS)/${shot.speed}`,`fps=${rate}`,`scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2`,`pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2`,'setsar=1'];
+  if(shot.crop){
+    const {x,y,w:width,h:height}=shot.crop;
+    filters.unshift(`crop=w='max(2,trunc(iw*${width}/2)*2)':h='max(2,trunc(ih*${height}/2)*2)':x=iw*${x}:y=ih*${y}`);
+  }
   if(shot.zoomIn!==1||shot.zoomOut!==1)filters.push(`zoompan=z='${shot.zoomIn}+(${shot.zoomOut}-${shot.zoomIn})*min(1,it/${d})':x='(iw-iw/zoom)*${shot.x}':y='(ih-ih/zoom)*${shot.y}':d=1:s=${w}x${h}:fps=${rate}`);
   if(k && (shot.exposure||shot.saturation!==1))filters.push(`eq=gamma=${2**(shot.exposure*k)}:saturation=${1+(shot.saturation-1)*k}`);
   if(k && shot.temperature)filters.push(`colorbalance=rm=${shot.temperature*k*.18}:bm=${-shot.temperature*k*.18}`);

@@ -88,3 +88,5 @@ fieldset p:empty,fieldset div:empty,[hidden]{display:none!important}
 @font-face{font-family:"BarlowCondensed-SemiBold";src:url("./fonts/BarlowCondensed-SemiBold.ttf") format("truetype");}
 @font-face{font-family:"BarlowSemiCondensed-Medium";src:url("./fonts/BarlowSemiCondensed-Medium.ttf") format("truetype");}
 @font-face{font-family:"BarlowCondensed-ExtraBold";src:url("./fonts/BarlowCondensed-ExtraBold.ttf") format("truetype");}
+
+.timeline-head{flex-wrap:wrap}
