@@ -32,7 +32,7 @@ A generated draft appears in the **YouTube** tab. Studio keeps the generated Mar
 | --- | --- |
 | **Start / End** | Enter seconds on the current sequence timeline. Leave the end at zero or empty to use the remaining duration. |
 | **Format** | **Original** keeps the aspect ratio. **9:16 fit** keeps the full picture with padding as needed. **9:16 fill** crops the picture to fill the frame. |
-| **Draw crop** | Drag a rectangle on the source frame. **Clear crop** removes it. A drawn crop takes precedence over tracking. |
+| **Draw crop** | In **Edit timeline**, click **Crop frame** and drag a rectangle around the picture you want to keep. The crop applies to the whole edit. **Clear crop** removes it. A drawn crop takes precedence over tracking. |
 | **Follow subject in 9:16 fill** | Follows sampled positions. For a correction, scrub to the problem frame, click **Set subject at playhead**, then click the subject. |
 | **Resolution** | Choose Source, Full HD or 4K. Higher output resolutions upscale the picture. |
 | **Color grade** | Choose Original, Vivid, Warm, Cool, Brighten, Contrast, Monochrome, Vignette or Denoise. **Sharpen detail** can be combined with a grade. |

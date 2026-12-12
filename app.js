@@ -25,6 +25,7 @@ function fillControls(values){
   }
 }
 function showTracks(){
+  $('timelineClearCrop').hidden=!regions.crop;
   markFilter();
   const list=$('overlayTracks');list.replaceChildren();
   if(!loaded)return;
@@ -76,7 +77,7 @@ let operation, operationId, stopRequest;
 const status=msg=>{if(!stopRequest)$('status').textContent=msg;};
 function lock(value){
   $('cancel').textContent='Cancel';$('cancel').disabled=false;busy=value;document.body.classList.toggle('busy',busy);$('cancel').hidden=!value;
-  for(const id of ['controls','export','preview','position','compare']) $(id).disabled=busy || !loaded;
+  for(const id of ['controls','export','preview','position','compare','timelineCrop','timelineClearCrop']) $(id).disabled=busy || !loaded;
   if(!busy && loaded){showTracks();room?.record();}
   $('source').disabled=busy || !session;$('importLink').disabled=busy || !session;
 }
@@ -221,7 +222,7 @@ new MutationObserver(()=>{
 }).observe(document.querySelector('.monitor'),{subtree:true,attributes:true,attributeFilter:['hidden','src']});
 $('position').onchange=()=>act(showFrame);
 for(const b of document.querySelectorAll('[data-draw]'))b.onclick=()=>act(async()=>{await showFrame(undefined,false,true);mode=b.dataset.draw;$('rectangle').hidden=true;status('Drag a rectangle on the source frame.');});
-for(const b of document.querySelectorAll('[data-clear]'))b.onclick=()=>{delete regions[b.dataset.clear];mode='';$('rectangle').hidden=true;status('Selection cleared.');};
+for(const b of document.querySelectorAll('[data-clear]'))b.onclick=()=>{delete regions[b.dataset.clear];mode='';$('rectangle').hidden=true;status('Selection cleared.');showTracks();room?.record();};
 const surface=$('surface');
 function point(e){const r=surface.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))];}
 function region(e){const [x,y]=point(e);return {x:Math.min(anchor[0],x),y:Math.min(anchor[1],y),w:Math.abs(x-anchor[0]),h:Math.abs(y-anchor[1])};}
@@ -229,7 +230,7 @@ surface.onpointerdown=e=>{if(mode==='focus' && !busy){const [x,y]=point(e),at=Nu
   try{focusOverrides=focusCorrection(focusOverrides,{at,x,y});}catch(e){status(e.message);return;}$('smartCrop').checked=true;$('framing').value='9:16 fill';mode='';status('Subject position saved at '+at+' s.');return;}
   if(mode && !busy){e.preventDefault();anchor=point(e);surface.setPointerCapture(e.pointerId);}};
 surface.onpointermove=e=>{if(!anchor)return;const r=region(e);Object.assign($('rectangle').style,{left:r.x*100+'%',top:r.y*100+'%',width:r.w*100+'%',height:r.h*100+'%'});$('rectangle').hidden=false;};
-surface.onpointerup=e=>{if(!anchor)return;const r=region(e);anchor=null;if(r.w<.005 || r.h<.005)return;regions[mode]=r;if(mode==='removal')removalApplied=false;status('Selected '+(mode==='crop'?'crop':'watermark area. Set times and press Apply')+'.');mode='';};
+surface.onpointerup=e=>{if(!anchor)return;const r=region(e);anchor=null;if(r.w<.005 || r.h<.005)return;regions[mode]=r;if(mode==='removal')removalApplied=false;status('Selected '+(mode==='crop'?'crop':'watermark area. Set times and press Apply')+'.');mode='';showTracks();room?.record();};
 surface.onpointercancel=()=>{anchor=null;};
 async function englishTitles(markdown){
   const titles=readTitles(markdown);
