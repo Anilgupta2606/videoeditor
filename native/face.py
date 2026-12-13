@@ -3,6 +3,7 @@ import base64
 import json
 import os
 from pathlib import Path
+from fractions import Fraction
 import subprocess
 import sys
 
@@ -110,6 +111,40 @@ def main(cfg):
             return
         if cfg['index'] >= len(choices):
             raise ValueError('Find the commentator again at a clear frame.')
+        model = cv2.FaceRecognizerSF.create(str(ROOT/'sface.onnx'), '')
+        identity = signature(model, ref, choices[cfg['index']])
+        h, w = ref.shape[:2]
+        length = cfg['length']
+        read = [FF, '-v', 'error', '-stream_loop', '-1', '-ss', format(cfg['start'], '.8f'), '-i', cfg['video'], '-t', format(length, '.8f'),
+                '-vf', f"fps={cfg['rate']},scale={w}:{h},setsar=1", '-pix_fmt', 'bgr24', '-f', 'rawvideo', '-']
+        def tracked_frames(reader, missing):
+            count = 0
+            while data := reader.stdout.read(w*h*3):
+                frame = np.frombuffer(data, np.uint8).reshape(h, w, 3)
+                pts = match(model, frame, faces(detector, frame), identity)
+                if pts is None:
+                    if missing and missing[-1][1] == count:
+                        missing[-1][1] += 1
+                    else:
+                        missing.append([count, count+1])
+                count += 1
+                yield frame, pts
+            if not count:
+                raise ValueError('No frames in the selected range.')
+
+        missing = []
+        rate = float(Fraction(cfg['rate']))
+        def report():
+            print(json.dumps([[a/rate, min(length,b/rate)] for a,b in missing]))
+
+        if cfg['action'] == 'scan':
+            with subprocess.Popen(read, stdout=subprocess.PIPE) as reader:
+                for _ in tracked_frames(reader, missing):
+                    pass
+                if reader.wait():
+                    raise ValueError('Could not scan the selected shot.')
+            report()
+            return
         portrait = cv2.imread(cfg['portrait'])
         if portrait is None:
             raise ValueError('Choose a readable portrait.')
@@ -118,12 +153,6 @@ def main(cfg):
             raise ValueError('Choose a replacement picture with exactly one clearly visible face.')
         edges = FaceLandmarksConnections.FACE_LANDMARKS_TESSELATION
         triangles = [[edges[i].start, edges[i].end, edges[i+1].end] for i in range(0, len(edges), 3)]
-        model = cv2.FaceRecognizerSF.create(str(ROOT/'sface.onnx'), '')
-        identity = signature(model, ref, choices[cfg['index']])
-        h, w = ref.shape[:2]
-        length = cfg['length']
-        read = [FF, '-v', 'error', '-stream_loop', '-1', '-ss', format(cfg['start'], '.8f'), '-i', cfg['video'], '-t', format(length, '.8f'),
-                '-vf', f"fps={cfg['rate']},scale={w}:{h},setsar=1", '-pix_fmt', 'bgr24', '-f', 'rawvideo', '-']
         write = [FF, '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{w}x{h}',
                  '-r', cfg['rate'], '-i', '-', '-ss', format(cfg['audioStart'], '.8f'), '-i', cfg['audio'],
                  '-map', '0:v', '-map', '1:a:0?', '-t', format(length, '.8f'), '-c:v', 'libx264', '-crf', '17',
@@ -131,10 +160,9 @@ def main(cfg):
         hits = 0
         with subprocess.Popen(read, stdout=subprocess.PIPE) as reader, subprocess.Popen(write, stdin=subprocess.PIPE) as writer:
             try:
-                while data := reader.stdout.read(w*h*3):
-                    frame = np.frombuffer(data, np.uint8).reshape(h, w, 3).copy()
-                    pts = match(model, frame, faces(detector, frame), identity)
+                for frame, pts in tracked_frames(reader, missing):
                     if pts is not None:
+                        frame = frame.copy()
                         replace(frame, pts, portrait, source[0], triangles)
                         hits += 1
                     writer.stdin.write(frame.tobytes())
@@ -145,6 +173,7 @@ def main(cfg):
                 raise ValueError('The face video could not be encoded.')
         if not hits:
             raise ValueError('No confident match in this range. Select a clearer frame.')
+        report()
 
 
 if __name__ == '__main__':

@@ -1,3 +1,4 @@
+import {packStudio,unpackStudio} from './portable.mjs';
 import {faceTab} from './face-tab.mjs';
 import {seconds} from './sequence.mjs';
 import {fontOptions,titleFace} from './title-fonts.mjs';
@@ -72,14 +73,26 @@ function updateTimeline(){
   track.style.setProperty('--start',percent(Number($('trimIn').value)));
   track.style.setProperty('--end',percent(Number($('trimOut').value)||duration));
   showTracks();
+  $('trimTools').hidden=!loaded;
+  if(loaded){
+    faceControls.clearStale();
+    const edit=settings(),end=Math.min(edit.trimOut||duration,duration);
+    const badge=overlaySpans(edit,duration).find(row=>row.label==='Closing badge');
+    const range=badge&&(room?.resolvedLayers().badge||badge);
+    const mark=$('rulerBadge');mark.hidden=!range||range.end<=range.start;
+    if(!mark.hidden){mark.style.left=percent(range.start);mark.style.width=percent(range.end-range.start);}
+    $('keptRange').textContent=end<=edit.trimIn?'End must follow start.':
+      'Keeping '+timecode(edit.trimIn)+'–'+timecode(end)+' · Export length '+timecode(end-edit.trimIn)+(mark.hidden?'':' · Closing badge '+timecode(range.start)+'–'+timecode(range.end));
+  }
 }
 let regions={},removalApplied=false;
 let operation, operationId, stopRequest;
 const status=msg=>{if(!stopRequest)$('status').textContent=msg;};
 function lock(value){
   $('cancel').textContent='Cancel';$('cancel').disabled=false;busy=value;document.body.classList.toggle('busy',busy);$('cancel').hidden=!value;
-  for(const id of ['controls','export','preview','position','compare','timelineCrop','timelineClearCrop','shotCrop','clearShotCrop']) $(id).disabled=busy || !loaded;
-  if(!busy && loaded){showTracks();room?.record();}
+  for(const id of ['controls','phoneReview','export','preview','position','compare','timelineCrop','timelineClearCrop','shotCrop','clearShotCrop']) $(id).disabled=busy || !loaded;
+  if(!busy && loaded){updateTimeline();room?.record();}
+  $('openPortable').disabled=busy||!session;
   $('source').disabled=busy || !session;$('importLink').disabled=busy || !session;
 }
 async function request(route,options={}){
@@ -172,9 +185,40 @@ $('browseFilters').onclick=()=>act(async()=>{
   }));
   markFilter();status('Choose a filter to apply it to the entire video.');
 });
-async function installSource(info,name,file=null){
-    importStage('Preparing the timeline and publishing details…');
-    resetFace();
+let titleGeneration=0,draftSession='';
+const editedTitleFields=new Set();
+for(const key of ['hook','banner','postText'])$(key).addEventListener('input',()=>editedTitleFields.add(key));
+function draftRequest(id,route,data={}){
+  return fetch(api+route,{method:'POST',headers:{'x-studio-request':'1','x-studio-session':id,'content-type':'application/json'},body:JSON.stringify(data)}).then(async r=>{
+    const value=await r.json();if(!r.ok)throw Error(value.error||'Title suggestions unavailable.');return value;
+  });
+}
+function stopDraft(){
+  titleGeneration++;const id=draftSession;draftSession='';
+  if(id)void draftRequest(id,'/release-draft').catch(()=>{});
+}
+async function backgroundTitles(generation,markdown){
+  let id;
+  try{
+    ({id}=await draftRequest(session,'/draft-session'));
+    if(generation!==titleGeneration)return;
+    draftSession=id;
+    const saved=readTitles(markdown);
+    if(saved.hook||saved.banner){
+      const translated=await draftRequest(id,'/english-titles',saved);
+      if(generation!==titleGeneration)return;
+      for(const k of ['hook','banner'])if(!editedTitleFields.has(k)&&!$(k).value)$(k).value=translated[k]||'';
+      if(translated.hook&&translated.banner){$('titleNote').textContent='Titles loaded from the publishing document.';return;}
+    }
+    const draft=await draftRequest(id,'/suggest',{profile:$('profile').value,previous:[]});
+    if(generation===titleGeneration)applyTitles(draft,true);
+  }catch(e){if(generation===titleGeneration)$('titleNote').textContent=e.message;}
+  finally{if(id&&generation===titleGeneration)draftSession='';if(id)await draftRequest(id,'/release-draft').catch(()=>{});}
+}
+async function installSource(info,name,file=null,autoTitles=true){
+    stopDraft();editedTitleFields.clear();
+    if(autoTitles)importStage('Preparing the timeline…');
+    faceControls.reset();clearCover();
     if(linked())await linked().flush();
     $('finishFrame').removeAttribute('src');finishingData=null;finishingKey='';linkReady=false;baseKey=bedKey='';baseVideo=bedFile=null;
     $('filterGallery').replaceChildren();$('filterGallery').removeAttribute('style');
@@ -195,14 +239,12 @@ async function installSource(info,name,file=null){
     regions={};removalApplied=false;mode='';$('rectangle').hidden=true;$('trimIn').value=0;$('trimOut').value='';
     $('postText').value=info.post?.text||'';$('postFile').value='';
     $('postOrigin').textContent=info.post?'Imported '+info.post.name:'Select post.md with the video or open the file here.';
-    const saved=await englishTitles($('postText').value).catch(()=>({hook:'',banner:''}));$('hook').value=saved.hook;$('banner').value=saved.banner;
+    $('hook').value='';$('banner').value='';$('titleNote').textContent='';
     $('download').hidden=true;$('player').pause();$('player').hidden=true;$('surface').hidden=true;
-    if(!saved.hook||!saved.banner){
-      try{await suggestTitles(true);}
-      catch(e){$('titleNote').textContent=e.message;}
-    }else $('titleNote').textContent='Titles loaded from '+info.post.name+'.';
-    importStage('Loading the first frame…');
+    if(autoTitles)importStage('Loading the first frame…');
     room.begin(info,name,file);await showFrame();
+    if(autoTitles){$('titleNote').textContent='Preparing title suggestions in the background…';void backgroundTitles(titleGeneration,$('postText').value);}
+
 }
 $('importLink').onclick=()=>act(async()=>{
   status('Importing the public video on this Mac…');
@@ -234,6 +276,13 @@ for(const role of ['source','music','host']) $(role).onchange=()=>act(async()=>{
 for(const b of document.querySelectorAll('[data-detach]'))b.onclick=()=>act(async()=>{const role=b.dataset.detach;await post('/clear',{role});$(role).value='';if(role==='music')currentMusic=null;assetRevision++;resetComparison();if(role==='host'){$('useDefaultHost').checked=false;currentHost=null;$('hostName').textContent='';await showFrame();}status(role+' removed.');});
 $('position').oninput=updateTimeline;
 for(const id of ['trimIn','trimOut'])$(id).addEventListener('input',()=>{updateTimeline();if(loaded)room.showLayer();});
+for(const [button,field] of [['markIn','trimIn'],['markOut','trimOut']]){
+  $(button).onclick=()=>act(async()=>{
+    const at=Number($('position').value),edit=settings();
+    if(field==='trimIn'?at>(edit.trimOut||duration)-.1:at<edit.trimIn+.1)throw Error('Keep at least 0.1 seconds between start and end.');
+    $(field).value=at;updateTimeline();room.showLayer();await showFrame(at);
+  });
+}
 $('timelineTrim').onclick=()=>{document.querySelector('nav [data-tool="Picture"]').click();$('trimIn').focus();};
 new MutationObserver(()=>{
   $('monitorView').textContent=!$('player').hidden?($('player').src===exportURL?'Export':$('player').dataset.original==='true'?'Original preview':'Edited preview'):loaded?($('frame').dataset.view||'Source frame'):'Empty';
@@ -275,9 +324,12 @@ async function englishTitles(markdown){
 async function suggestTitles(onImport){
   status('Reading frames, on-screen text and speech on this Mac…');
   const draft=await(await post('/suggest',{profile:$('profile').value,previous:suggestedPairs})).json();
-  if(onImport && !$('postText').value){internalDraft=draft.markdown;$('postText').value=internalDraft;$('postOrigin').textContent='Draft from imported footage';}
+  applyTitles(draft,onImport);
+}
+function applyTitles(draft,onImport){
+  if(onImport && !editedTitleFields.has('postText') && !$('postText').value){internalDraft=draft.markdown;$('postText').value=internalDraft;$('postOrigin').textContent='Draft from imported footage';}
   const first=draft.options[0];
-  if(onImport && first){for(const key of ['hook','banner'])if(!$(key).value)$(key).value=first[key];}
+  if(onImport && first){for(const key of ['hook','banner'])if(!editedTitleFields.has(key)&&!$(key).value)$(key).value=first[key];}
   suggestedPairs.push(...draft.options);
   for(const pair of draft.options){
     const choice=document.createElement('button');choice.textContent=pair.hook+' · '+pair.banner;
@@ -286,7 +338,7 @@ async function suggestTitles(onImport){
   }
   $('titleNote').textContent=first?'Choose a pair or edit either line.':'No additional grounded title pairs were found.';
 }
-$('suggest').onclick=()=>act(async()=>{await suggestTitles(false);status($('titleNote').textContent);});
+$('suggest').onclick=()=>act(async()=>{stopDraft();await suggestTitles(false);status($('titleNote').textContent);});
 for(const key of ['hook','banner']){
   $('place'+key[0].toUpperCase()+key.slice(1)).onclick=()=>act(async()=>{
     if(!$(key).value.trim())throw Error('Enter '+key+' text first.');
@@ -372,7 +424,29 @@ function saveFile(blob,name){
   const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 $('short').onclick=()=>{const at=Number($('position').value);$('framing').value='9:16 fill';$('trimIn').value=at;$('trimOut').value=Math.min(at+180,Number($('position').max)+.1);updateTimeline();status('Vertical Short ready to preview.');};
-$('thumbnail').onclick=()=>act(async()=>{saveFile(await(await post('/frame',settings())).blob(),'thumbnail.jpg');status('Source thumbnail saved.');});
+let coverCapture,coverURL;
+function clearCover(){
+  coverCapture=null;if(coverURL)URL.revokeObjectURL(coverURL);coverURL='';
+  $('coverImage').removeAttribute('src');$('coverStill').hidden=true;$('downloadCover').disabled=true;
+}
+$('coverMode').onchange=()=>{$('coverLayers').disabled=$('coverMode').value==='source';clearCover();};
+$('coverLayers').onchange=clearCover;
+$('thumbnail').onclick=()=>act(async()=>{
+  clearCover();
+  const edit=settings(),source=$('coverMode').value==='source',layers=!source&&$('coverLayers').checked;
+  const at=source?edit.position:Math.max(edit.trimIn,Math.min(edit.position,(edit.trimOut||duration)-.1));
+  let blob;
+  if(source)blob=await(await post('/frame',{...edit,position:at})).blob();
+  else if(linked()||layers&&edit.captions){
+    await ensureFinishing();blob=await linked().frame(at-edit.trimIn,!layers);
+  }else blob=await(await post('/layout-frame',{...edit,...room.renderFields(),position:at,finishBase:!layers})).blob();
+  coverURL=URL.createObjectURL(blob);$('coverImage').src=coverURL;await $('coverImage').decode();
+  coverCapture=blob;$('coverStill').hidden=false;$('downloadCover').disabled=false;
+  $('coverDetails').textContent=timecode(at)+' · '+(source?'Source picture':layers?'Edited picture with layers':'Edited picture without layers');
+  status('Thumbnail captured.');
+});
+$('downloadCover').onclick=()=>{if(coverCapture)saveFile(coverCapture,'thumbnail.jpg');};
+
 $('postFile').onchange=()=>act(async()=>{const file=$('postFile').files[0];if(!file)return;const text=await file.text();
   if($('postText').value.trim()&&!confirm('Replace the current publishing document?'))return;
   internalDraft='';$('postText').value=text;const titles=await englishTitles(text);for(const key of ['hook','banner'])if(titles[key])$(key).value=titles[key];$('postOrigin').textContent='Imported '+file.name;status('Publishing document ready.');});
@@ -459,6 +533,50 @@ $('musicPick').onclick=()=>act(async()=>{
   $('songResult').replaceChildren(link,document.createElement('br'),document.createTextNode('Apple chart #'+data.song.rank+' · '+market.selectedOptions[0].text+' · '+data.date.slice(0,10)+'. '+data.why));
   status('Suggestion ready. Choose a music file to use in the edit.');
 });
+$('savePortable').onclick=()=>act(async()=>{
+  status('Collecting project media…');
+  if(linked())await syncTimeline();
+  const doc=structuredClone(room.snapshot()),files=[];
+  for(const [id,m] of Object.entries(doc.sequence.media)){
+    if(id==='base'&&!$('includeOriginal').checked)continue;
+    const r=await request('/project-media?asset='+encodeURIComponent(id)),ext=r.headers.get('x-media-extension');
+    files.push(['media:'+id,new File([await r.blob()],m.ref?.name||m.name+'.'+ext,{lastModified:m.ref?.modified})]);
+  }
+  if(currentHost)files.push(['host',currentHost]);
+  else if(doc.edit.useDefaultHost){
+    const blob=await(await post('/finish-host',{defaultHost:true})).blob(),file=new File([blob],'Studio host.png',{type:blob.type});
+    files.push(['host',file]);doc.attachments.host={name:file.name,size:file.size,modified:file.lastModified};doc.edit.useDefaultHost=false;
+  }
+  if(currentMusic)files.push(['music',currentMusic]);
+  if(faceControls.getPortrait())files.push(['portrait',faceControls.getPortrait()]);
+  const finish=linked()?.portable();
+  if(finish)files.push(...finish.files);
+  saveFile(packStudio({doc,finish:finish?.data,preset:faceControls.getPreset()},files),'Studio.heartstudio');
+  status('Portable project saved.');
+});
+$('openPortable').onchange=()=>act(async()=>{
+  const archive=$('openPortable').files[0];$('openPortable').value='';if(!archive)return;
+  const {project,files}=await unpackStudio(archive),doc=project.doc,base=files.get('media:base');
+  if(base){
+    const ext=base.name.split('.').pop().toLowerCase();
+    const info=await(await request('/file?role=source&ext='+encodeURIComponent(ext),{method:'POST',body:base})).json();
+    await installSource(info,doc.sourceName,base,false);
+  }else if(!loaded||room.project().media.base.name!==doc.sourceName)throw Error('Import the original '+doc.sourceName+' first, then reopen this project.');
+  stopDraft();await room.restoreMedia(doc,files);faceControls.restore(files.get('portrait'),project.preset);
+  if(project.finish){
+    await ensureFinishing();await linked().restorePortable(project.finish,files);sharedFields();
+  }
+  status('Portable project restored.');
+});
+async function ensureFinishing(){
+  await syncTimeline();if(linked())return;
+  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html';
+  const limit=Date.now()+120000;
+  while(!linked()){
+    operation?.signal.throwIfAborted();if(Date.now()>limit)throw Error('Finishing timeline did not open.');
+    await new Promise(ok=>setTimeout(ok,100));
+  }
+}
 $('saveEdit').onclick=()=>saveFile(new Blob([JSON.stringify(room.snapshot(),null,2)],{type:'application/json'}),'Studio.heartedit');
 $('loadEdit').onchange=()=>act(async()=>{
   const file=$('loadEdit').files[0];if(!file)return;
@@ -527,6 +645,7 @@ room=cutRoom({ephemeralPost:()=>internalDraft,$,act,post,request,status,settings
   seek:async at=>{$('position').value=at;await showFrame(at);},
   draftMeter:()=>renderEdit('mix-check',settings(),false),
   restoreControls(edit){
+    stopDraft();
     fillControls(restoreEdit({...edit,postText:edit.postText??internalDraft}));focusOverrides=edit.focusOverrides||[];regions={};
     for(const k of ['crop','removal'])if(edit[k])regions[k]=edit[k];
     removalApplied=edit.removalEnabled===true;
@@ -551,7 +670,7 @@ room=cutRoom({ephemeralPost:()=>internalDraft,$,act,post,request,status,settings
 let autosaveTimer;
 $('controls').addEventListener('input',()=>{clearTimeout(autosaveTimer);autosaveTimer=setTimeout(()=>{if(!busy && loaded)room.record();},600);});
 $('controls').addEventListener('change',()=>{if(!busy && loaded)room.record();});
-const resetFace=faceTab({$,act,post,request,room,status});
+const faceControls=faceTab({$,act,post,request,room,status});
 lock(false);
 try{const connected=await(await post('/session',{})).json();session=connected.id;macFonts=connected.fonts||[];for(const role of ['hook','banner'])fontOptions($(role+'Font'),macFonts,true);status('Connected to your Mac.');lock(false);}
 catch{status('Studio could not reach the Mac bridge. Allow local network access, or open the local editor.');$('localEditor').hidden=location.origin===api;}
@@ -559,6 +678,7 @@ catch{status('Studio could not reach the Mac bridge. Allow local network access,
 let finishingData,finishingKey,linkReady=false,baseKey='',baseVideo,bedKey='',bedFile;
 function linked(){return linkReady ? $('finishFrame').contentWindow?.studioTimeline : null;}
 $('finishDialog').addEventListener('cancel',e=>{e.preventDefault();$('finishFrame').contentWindow?.postMessage({type:'finish-leave'},location.origin)});
+$('phoneReview').onclick=()=>act(async()=>{await ensureFinishing();$('finishDialog').showModal();linked().showPhone();});
 $('finish').onclick=()=>act(async()=>{
   await syncTimeline();$('finishDialog').showModal();
   if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html';

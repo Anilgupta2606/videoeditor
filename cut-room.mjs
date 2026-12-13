@@ -346,5 +346,16 @@ export function cutRoom({ephemeralPost,$,act,post,request,status,settings,seek,s
     try{await changeShots(shots,selectedFrame(),true);}
     catch(e){if(project.shots!==shots){known.delete(id);delete project.media[id];}throw e;}
   }
-  return {resolvedLayers,applyFaceCover,selectedShot:shot,selectedFrame,cropShot,legacy,rawAt,begin,record,restore,snapshot,coldOpen,renderFields,range,showLayer,project:()=>project};
+  async function restoreMedia(doc,files){
+    for(const [id,m] of Object.entries(doc.sequence.media)){
+      if(id==='base')continue;
+      const file=files.get('media:'+id);if(!file)throw Error('Missing clip '+m.name);
+      await upload(id,file);known.set(id,m);
+    }
+    for(const [role,ref] of Object.entries(doc.attachments||{})){
+      const file=files.get(role);if(!file)throw Error('Missing '+role);held.set(key(ref),file);
+    }
+    await restore(doc);
+  }
+  return {restoreMedia,selectedOffset:()=>offset(selected),seek,resolvedLayers,applyFaceCover,selectedShot:shot,selectedFrame,cropShot,legacy,rawAt,begin,record,restore,snapshot,coldOpen,renderFields,range,showLayer,project:()=>project};
 }

@@ -11,7 +11,7 @@ Hover over a small ⓘ beside a feature for an explanation and how to use it. Yo
 3. In **Picture**, choose **9:16 fit** to keep the full frame or **9:16 fill** to crop to vertical. Set the trim start and end.
 4. In **Brand**, check the host, watermark and **Like and subscribe** settings. In **Sound**, enable captions or add music.
 5. Click **Play edited preview**. Move the playhead and preview again to check later sections. **Compare at playhead** switches between the source and edited frames.
-6. Click **Export MP4**, then **Download video + post.md (ZIP)**. Unzip it to get the edited MP4 and the publishing text as it appeared at export. **Download edited MP4** is also available. Open **YouTube** for the publishing details and thumbnail.
+6. Click **Export MP4**, then **Download video + post.md (ZIP)**. Unzip it to get the edited MP4 and the publishing text as it appeared at export. **Download edited MP4** is also available. Open **YouTube** for publishing details and **Thumbnail** for a cover image.
 
 ## Import and publishing drafts
 
@@ -91,7 +91,7 @@ A generated draft appears in the **YouTube** tab. Studio keeps the generated Mar
 | After editing | **Export MP4** renders the full edit. **Analyze → Review last export** checks the rendered footage for issues such as overlay collisions, lettering, silence and peaks. |
 | Get a second review | **YouTube → Review last export with HEART AI** uses the Mac’s HEART helper and sampled evidence from the finished export. |
 | Prepare upload text | In **YouTube**, choose **Footage only**, **Anime** or **Mystery** for the channel reference. Click **Draft title, description & tags**. The latest export supplies the footage when available. Channel examples provide historical context. Use **Copy all post details** or **Save post.md**. |
-| Prepare a Short and thumbnail | **Make a 9:16 Short** sets vertical fill from the playhead and limits the selected range to up to 180 seconds. **Save playhead thumbnail** saves the source frame as a JPEG. Upload the finished file and paste the publishing details in YouTube Studio yourself. |
+| Prepare a Short and thumbnail | **Make a 9:16 Short** sets vertical fill from the playhead and limits the selected range to up to 180 seconds. **Thumbnail → Capture at playhead** previews a frame that you can download as a JPEG. Upload the finished file and paste the publishing details in YouTube Studio yourself. |
 
 ## Save and resume an edit
 
@@ -168,3 +168,29 @@ Choose **Picture → Whole-video filter** to apply one look from start to finish
 5. Play the edited timeline or export normally. Use **Undo** to reverse the change. When saving a project for later, also download **Save replacement clip for relinking**.
 
 The preview shows up to three seconds at source speed. The applied shot follows your timeline speed and uses the original audio. Studio fits the portrait to the speaker’s facial movements. Hair and clothing come from the source video. A side view, a covered face or a fast turn can interrupt tracking. Studio skips frames when it cannot identify the speaker confidently.
+
+## Trim and check the ending
+
+1. Scrub the main ruler to the first moment you want and choose **Set start here**. Move to the last moment and choose **Set end here**. The hatched sections fall outside the export.
+2. Read **Keeping** and **Export length** below the preview. When the closing badge is enabled, the amber stripe and its times show where it appears in the kept video. Edit **Picture → Keep from / Keep until** for exact times.
+3. Use **Crop picture edges** only for changing the visible rectangle.
+
+## Start editing while titles load
+
+Import a local video or a public link. The import bar stops when the first frame is ready. **Titles** can still be reading the publishing document or analyzing footage. You can edit the hook, banner, and publishing text immediately. Background suggestions preserve fields you type in, including fields you deliberately clear. If suggestions fail, the Titles panel explains why; the imported video remains editable.
+
+## Review face tracking
+
+Select the shot and commentator in **Face**, then choose **Check tracking throughout shot**. Pink marks on the ruler show frames where Studio could not confidently identify the selected person. Click a **Review** time to see the source shot there. Scrub to a clearer frame, use **Find faces at playhead**, choose the same person, and run the check again. Choose **Preview replacement** before applying. Applying the face also reports gaps automatically. Use Undo before changing the reference for an applied shot. A speaker leaving the picture can produce a valid gap.
+
+## Save and reopen a portable project
+
+In **Picture**, choose **Save project with media** to download a single `.heartstudio` file. It carries your sequence settings, additional clips (including generated face replacements), host, selected portrait, added music, and publishing text. When the Finishing timeline is linked, its layer edits and referenced media travel with it. Large projects can take time and disk space.
+
+Leave **Include original video** checked to reopen on another Mac with Studio. If you uncheck it, import the matching original before reopening the project. A linked Finishing timeline may still include a rendered copy of the edited picture. Choose **Open portable project** beside the main import controls to restore. **Save edits** still produces the smaller settings-only file.
+
+## Check the phone layout and save a cover
+
+- **Phone preview** opens the Finishing composition. Choose **YouTube Shorts** or **Instagram Reels** to see approximate interface areas over your video. Choose **Check overlay placement**, then click a finding to select the layer and jump to the first frame with a potential overlap. Adjust the layer and check again. The guides appear only in Studio; device layouts and animated artwork can vary.
+- Open **Thumbnail**, move the playhead, and choose **Edited picture**. Turn **Include added layers** on for active titles, captions, host, watermark, badge and Finishing overlays. Turn it off for just the edited shot, keeping crop, grading and any face replacement applied to the shot. **Source picture** captures the sequence source view before main-editor picture adjustments.
+- Click **Capture at playhead**, check the displayed time and image, then click **Download JPEG**. The download uses exactly the captured still. Moving the playhead lets you try another moment without changing the saved still until you capture again.

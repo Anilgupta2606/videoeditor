@@ -24,14 +24,16 @@ export async function faceRoute(route,s,opts,{root,res,reply,draw}){
   if(!audio || !Number.isInteger(opts.index)||opts.index<0||opts.index>7)throw Error('Choose a detected commentator.');
   const preset=['man','woman'].includes(opts.preset)?opts.preset:null;
   const portrait=preset?path.join(root,'artwork/faces',preset+'.jpg'):s.files.portrait;
-  if(!portrait)throw Error('Choose a replacement portrait.');
+  if(!portrait && route!=='/face-scan')throw Error('Choose a replacement portrait.');
   const {start,length,audioStart}=opts;
   if(![start,length,audioStart].every(Number.isFinite)||start<0||audioStart<0||length<=0||length>3600||audioStart+length>audio.info.duration+.02||start>=visual.info.duration)throw Error('Choose a valid shot range.');
   const directory=fs.mkdtempSync(path.join(s.dir,'face-'));
   try{
     Object.assign(config,{portrait,index:opts.index,start,audioStart,length:route==='/face-preview'?Math.min(3,length):length,
       rate:visual.info.rate||'30',audio:audio.file,output:path.join(directory,'replacement.mp4')});
-    await run('render');
+    if(route==='/face-scan')return reply(200,{missing:JSON.parse((await run('scan')).stdout)});
+    const result=await run('render');
+    if(route==='/face-apply')s.faceGaps=JSON.parse(result.stdout);
     s.abort.signal.throwIfAborted();
     res.writeHead(200,{'content-type':'video/mp4','content-length':fs.statSync(config.output).size});
     await pipeline(fs.createReadStream(config.output),res,{signal:s.abort.signal});

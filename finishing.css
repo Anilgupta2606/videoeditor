@@ -112,3 +112,6 @@ input[type='checkbox'] {
 
 .lane-heading { font-size: .75rem; font-weight: 650; padding: .3rem .5rem; color: #d5c3ee; }
 #audioLanes > div { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin: .35rem 0; }
+
+#phoneMonitor{position:relative}#phoneZones{position:absolute;pointer-events:none;left:50%;top:50%;transform:translate(-50%,-50%);overflow:hidden}
+#phoneZones i{position:absolute;background:#fdbc562d;outline:1px dashed #ffcf83}

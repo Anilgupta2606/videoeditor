@@ -27,7 +27,7 @@ const port=8937, local='http://127.0.0.1:'+port;
 const allowed=new Set([local,'https://anilgupta2606.github.io']);
 const assets={'/':'index.html','/index.html':'index.html','/edit-session.mjs':'edit-session.mjs','/app.js':'app.js','/studio.css':'studio.css','/feature-help.css':'feature-help.css','/feature-help.mjs':'feature-help.mjs'};
 for(const ext of ['html','css','mjs'])assets['/finishing.'+ext]='finishing.'+ext;
-for(const name of ['sequence','cut-room','titles','title-fonts','offline-mix','shared-layers'])assets['/'+name+'.mjs']=name+'.mjs';
+for(const name of ['sequence','cut-room','titles','title-fonts','offline-mix','shared-layers','portable','phone-guides'])assets['/'+name+'.mjs']=name+'.mjs';
 for(const name of fs.readdirSync(path.join(root,'fonts')).filter(name=>name.endsWith('.ttf')))assets['/fonts/'+name]='fonts/'+name;
 let fontCatalog;
 for(const name of ['subscribe','thumb','closing-badge'])assets['/artwork/'+name+'.png']='artwork/'+name+'.png';
@@ -159,6 +159,27 @@ http.createServer(async(req,res)=>{
     const s=sessions.get(req.headers['x-studio-session']);
     if(!s) return reply(401,{error:'Session expired. Reload and choose your files again.'});
     s.used=Date.now();
+    if(req.method==='POST' && route==='/draft-session'){
+      if(!s.files.source||sessions.size>=64||s.draftOnly)return reply(409,{error:'Background suggestions unavailable.'});
+      const id=randomUUID(),dir=path.join(base,id);
+      fs.mkdirSync(dir);const file=path.join(dir,'source'+path.extname(s.files.source));
+      try{fs.linkSync(s.files.source,file);}catch(e){fs.rmSync(dir,{recursive:true,force:true});throw e;}
+      sessions.set(id,{id,dir,files:{source:file},media:s.library.get('base').info,used:Date.now(),draftOnly:true});
+      return reply(200,{id});
+    }
+    if(s.draftOnly&&route==='/release-draft'&&req.method==='POST'){
+      if(s.busy){s.cancelled=true;s.abort.abort();await s.finished;}
+      dispose(s);return reply(200,{});
+    }
+    if(s.draftOnly&&!['/english-titles','/suggest'].includes(route))return reply(403,{error:'Unavailable in a title session.'});
+    if(req.method==='GET'&&route==='/face-gaps')return reply(200,{missing:s.faceGaps||[]});
+    if(req.method==='GET'&&route==='/project-media'){
+      const asset=s.library?.get(url.searchParams.get('asset'));
+      if(!asset)return reply(404,{error:'Project media is missing.'});
+      res.writeHead(200,{'content-type':'application/octet-stream','content-length':fs.statSync(asset.file).size,
+        'x-media-extension':path.extname(asset.file).slice(1),'access-control-expose-headers':'x-media-extension'});
+      return fs.createReadStream(asset.file).on('error',()=>res.destroy()).pipe(res);
+    }
     if(req.method==='GET' && route==='/status') return reply(200,{state:s.state || 'idle',captionSource:s.captionSource,meter:s.mixMeter,message:s.error || (fs.existsSync(path.join(s.dir,'progress'))?fs.readFileSync(path.join(s.dir,'progress'),'utf8'):'Rendering on your Mac…')});
     if(req.method==='GET' && route==='/result' && s.state==='done'){
       const result=path.join(s.dir,'result.mp4');
@@ -232,7 +253,7 @@ http.createServer(async(req,res)=>{
         }catch(e){fs.rmSync(dest,{force:true});throw e;}
       }
       const opts=await json(req);s.abort.signal.throwIfAborted();
-      if(['/face-find','/face-preview','/face-apply','/face-generate'].includes(route)){
+      if(['/face-find','/face-scan','/face-preview','/face-apply','/face-generate'].includes(route)){
         const draw=async(...args)=>(await import(heartModule('sdapi.mjs'))).draw(...args);
         return await faceRoute(route,s,opts,{root,res,reply,draw});
       }

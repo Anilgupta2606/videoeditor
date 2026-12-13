@@ -31,7 +31,7 @@ try{
  const documentPath=path.join(tmp,'post.md'),markdown='# Exact title\n\nDescription\n\n## Tags\neel, ocean\n\n**Suggested opening hook**\n```\nTwo eel jaws?\n```\n**Suggested on-screen banner**\n```\nWATCH THE JAW\n```\n';
  fs.writeFileSync(documentPath,markdown);
  await upload('source',[source,documentPath]);await ready();assert.equal(await value('postText'),markdown);
- assert.equal(await value('hook'),'Two eel jaws?');assert.equal(await value('banner'),'WATCH THE JAW');
+ await wait(field('hook')+".value==='Two eel jaws?'");assert.equal(await value('hook'),'Two eel jaws?');assert.equal(await value('banner'),'WATCH THE JAW');
  await click('browseFilters');await ready();
  const tiles=await evaluate("Array.from(document.querySelectorAll('#filterGallery button'),b=>b.value)");
  assert.deepEqual(tiles,await evaluate("Array.from(document.querySelector('#grade').options,o=>o.value)"));
@@ -118,7 +118,7 @@ try{
  assert.equal(await shotCount(),count);assert.equal(await evaluate(field('cueText')+'.value'),'A new opening');
  const documented=path.join(tmp,'unlabelled.mp4');
  execFileSync(ff,['-v','error','-f','lavfi','-i','color=black:s=640x360:r=10:d=3','-vf',"drawtext=fontfile='/System/Library/Fonts/Supplemental/Arial Bold.ttf':text='Anglerfish use a glowing lure':fontcolor=white:fontsize=32:x=40:y=160",'-c:v','libx264',documented]);
- await upload('source',documented);await ready();
+ await upload('source',documented);await ready();await wait(field('postText')+".value.length>0");
  assert.match(await value('postText'),/anglerfish|glowing lure/i);
  assert.ok((await value('hook')).length && (await value('banner')).length);
  assert.ok(await evaluate("document.querySelectorAll('#titleChoices button').length>=2"));

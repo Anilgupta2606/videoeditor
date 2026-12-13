@@ -15,7 +15,9 @@
     </header>
     <main>
       <section>
-        <canvas id="screen" width="720" height="1280" aria-label="Live composition"></canvas>
+        <div id="phoneMonitor"><canvas id="screen" width="720" height="1280" aria-label="Live composition"></canvas><div id="phoneZones" aria-hidden="true"></div></div>
+        <div class="tools"><label>Phone preview<select id="phonePlatform"><option value="">Guides off</option><option value="youtube">YouTube Shorts</option><option value="instagram">Instagram Reels</option></select></label><button id="phoneCheck">Check overlay placement</button></div>
+        <div id="phoneFindings" aria-live="polite"></div>
         <div class="tools">
           <button id="play">Play / pause</button><button id="prev">−1 frame</button
           ><button id="next">+1 frame</button><output id="clock">0.00 s</output

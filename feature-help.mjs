@@ -1,5 +1,10 @@
 // Put one explanation beside each group of related controls.
 const features = [
+  ['thumbnail','Capture a cover','Move the time marker, choose whether to show your layers, then click Capture. Download JPEG saves the picture you see here.'],
+  ['markIn','Keep part of the video','Move the marker to the first second you want to keep and set the start. Move it again and set the end. The striped parts are left out.'],
+  ['savePortable','Take your edit with you','Save one file with your video, editing choices and extra clips. Open it with Open portable project.'],
+  ['faceScan','Check face tracking','Studio checks each frame. Click a marked time to see where the speaker turned away or the match was uncertain.'],
+  ['phoneReview','Check the phone layout','See where app buttons and captions might cover your video. Click a warning to visit that moment.'],
   ['faceFind','Pick a speaker','Pause on a clear view of the speaker. Click Find faces, then click their picture. Studio looks for that same face throughout the selected shot.'],
   ['facePreview','Try a new face','Choose a face and play the short sample with sound. When you like it, click Apply to selected shot. You can undo the change.'],
   ['videoURL','Import a link','Paste a public Reel or YouTube link, then choose Import link. Keep the Studio bridge running on your Mac while it brings the clip into your workspace.'],
