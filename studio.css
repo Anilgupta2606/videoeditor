@@ -108,3 +108,7 @@ nav [data-tool=Face]::before{content:"☻"}
 #trackMisses i{position:absolute;top:2px;height:5px;background:#ff808d;min-width:1px;pointer-events:none}
 
 nav [data-tool=Thumbnail]::before{content:"▣"}#coverStill{margin:.75rem 0}#coverImage{display:block;max-width:100%;max-height:40vh}#coverDetails{margin-top:.4rem;color:var(--muted)}
+
+.project-settings{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.project-settings .check input{flex:none}
+.project-settings .button{text-align:center}
