@@ -31,7 +31,7 @@ A generated draft appears in the **YouTube** tab. Studio keeps the generated Mar
 | Control | How to use it |
 | --- | --- |
 | **Start / End** | Enter seconds on the current sequence timeline. Leave the end at zero or empty to use the remaining duration. |
-| **Format** | **Original** keeps the aspect ratio. **9:16 fit** keeps the full picture with padding as needed. **9:16 fill** crops the picture to fill the frame. |
+| **Format** | **Original** keeps the aspect ratio. **9:16 fit** keeps the full picture with black padding as needed. Choose **9:16 fit (blurred background)** to fill that space with a soft, moving copy of the current frame while keeping the full picture sharp in the center. **9:16 fill** crops the picture to fill the frame. |
 | **Crop shot edges** | Click a shot in the edit timeline, choose **Crop shot edges**, then drag around what you want to keep. Studio fits that area into the project frame. **Clear shot crop** restores that shot. |
 | **Draw crop** | In **Edit timeline**, click **Crop picture edges** and drag a rectangle around the picture you want to keep. The crop changes the visible picture throughout the edit. To remove time, click **Trim video length** and set **Keep from** and **Keep until** in seconds. **Clear crop** removes it. A drawn crop takes precedence over tracking. |
 | **Follow subject in 9:16 fill** | Follows sampled positions. For a correction, scrub to the problem frame, click **Set subject at playhead**, then click the subject. |

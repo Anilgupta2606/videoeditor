@@ -204,6 +204,9 @@ enum Renderer {
                     return terms.joined(separator:"+")
                 }
                 filters.append("crop=\(target):\(height):x='clip(iw*(\(center{$0.x}))-ow/2,0,iw-ow)':y='clip(ih*(\(center{$0.y}))-oh/2,0,ih-oh)'")
+            } else if e.framing=="9:16 fit (blurred background)" {
+                // Build the soft backdrop at low resolution before adding the sharp fitted frame.
+                filters.append("split[fit_front][fit_back];[fit_back]scale=144:256:force_original_aspect_ratio=increase,crop=144:256,setsar=1,gblur=sigma=9,scale=\(target):\(height),setsar=1[fit_canvas];[fit_canvas][fit_front]overlay=(W-w)/2:(H-h)/2")
             } else {
             filters.append(fill ? "crop=\(target):\(height)" : "pad=\(target):\(height):(ow-iw)/2:(oh-ih)/2")
             }

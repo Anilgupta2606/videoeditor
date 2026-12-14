@@ -275,7 +275,7 @@ struct StudioView: View {
     @ViewBuilder var inspector:some View {
         switch s.tool{
         case .framing:
-            Picker("Format",selection:$s.edit.framing){ForEach(["Original","9:16 fill","9:16 fit"],id:\.self){Text($0)}}
+            Picker("Format",selection:$s.edit.framing){ForEach(["Original","9:16 fill","9:16 fit","9:16 fit (blurred background)"],id:\.self){Text($0)}}
             Button("Make Short from playhead",systemImage:"rectangle.portrait"){
                 let end=s.media?.duration ?? 0
                 s.edit.trimIn=min(s.position,max(0,end-0.1));s.edit.trimOut=min(end,s.edit.trimIn+180);s.edit.framing="9:16 fill"

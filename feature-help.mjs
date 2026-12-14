@@ -14,7 +14,7 @@ const features = [
   ['compare','Compare and preview','Compare shows the original and edited picture at the same moment. Play edited preview makes a short moving sample, starting where you placed the marker.'],
   ['trimIn','Trim','Start and End tell Studio which seconds to keep. To skip the first two seconds, enter 2 for Start. Leave End empty to keep the rest.'],
   ['shotCrop','Crop shot edges','Click a shot in the timeline, then draw a box around the part to keep. Studio fits that part inside the video frame for this shot. Choose Clear shot crop to undo the crop.'],
-  ['framing','Frame and crop','Fit keeps the whole picture and adds space if needed. Fill cuts off the edges so the picture fills a tall screen. Draw crop lets you choose the part to keep.'],
+  ['framing','Frame and crop','Fit keeps the whole picture. Choose the blurred background option to fill the empty space with soft colors from the video. Fill cuts off the edges so the picture fills a tall screen. Draw crop lets you choose the part to keep.'],
   ['smartCrop','Follow the subject','With vertical fill selected, Studio can move the crop to follow the subject. If it follows the wrong thing, pause there, choose Set subject at playhead and click the subject.'],
   ['resolution','Resolution','Choose how many pixels go into your finished video. Full HD or 4K can make a small clip larger. Compare the edited frame to see how clear it looks.'],
   ['grade','Color filters','A grade changes the look of the whole edit. Try Warm for more golden colors or Cool for more blue. Pick Original to return to the starting look.'],
