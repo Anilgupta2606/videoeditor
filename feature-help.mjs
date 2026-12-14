@@ -1,5 +1,6 @@
 // Put one explanation beside each group of related controls.
 const features = [
+  ['filmScale','Timeline frames','Whole sequence shows pictures from across the edit. Consecutive frames shows neighboring pictures one frame apart. Click one to see that moment.'],
   ['thumbnail','Capture a cover','Move the time marker, choose whether to show your layers, then click Capture. Download JPEG saves the picture you see here.'],
   ['markIn','Keep part of the video','Move the marker to the first second you want to keep and set the start. Move it again and set the end. The striped parts are left out.'],
   ['savePortable','Take your edit with you','Save one file with your video, editing choices and extra clips. Open it with Open portable project.'],

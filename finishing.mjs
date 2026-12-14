@@ -685,6 +685,9 @@ for (const [parent, defs] of [
   for (const [key, [name, min, max, step]] of Object.entries(defs)) {
     const el = field(parent, key, name, 'number');
     Object.assign(el, { min, max, step });
+    if(parent==='grade')el.oninput=()=>{
+      const l=current();if(l&&Number.isFinite(el.valueAsNumber))l[key]=clamp(el.valueAsNumber,min,max);
+    };
     el.onchange = () => {
       const l = current();
       if (l) {
@@ -1025,7 +1028,7 @@ async function decodeLayer(l){
   }
   return decoded.get(l.asset);
 }
-async function capture(job,from=0,limit=0){
+async function capture(job,from=0,limit=0,onProgress){
   pause();
   from=clamp(from,0,Math.max(0,duration()-1/job.fps));
   const fps=job.fps,total=Math.max(1,Math.ceil(Math.min(duration()-from,limit||Infinity)*fps-1e-8)),signal=deliveryAbort.signal;
@@ -1034,14 +1037,15 @@ async function capture(job,from=0,limit=0){
   for(let i=0;i<total;i++){
     signal.throwIfAborted();await exactFrame(from+i/fps);
     const png=await new Promise((ok,no)=>screen.toBlob(b=>b?ok(b):no(Error('Frame capture failed.')),'image/png'));
-    parts.push(png);bytes+=png.size;
+    parts.push(png);bytes+=png.size;onProgress?.('Rendering frames',Math.min(.99,(i+1)/total));
     if(parts.length>=30||bytes>=24*1024*1024||i===total-1){
       await req('/frames-add?start='+(i+1-parts.length)+'&count='+parts.length,new Blob(parts),signal);
       parts.length=0;bytes=0;jobsList();note('Rendered '+(i+1)+' of '+total+' frames');
     }
   }
+  onProgress?.('Mixing audio and encoding MP4');
   const wav=await mixWave(layers,lanes,total/fps,decodeLayer,null,from);
-  return (await req('/frames-end?normalize='+Number(job.normalize),wav,signal)).blob();
+  return (await req('/frames-end?normalize='+Number(job.normalize&&!wav.silent),wav,signal)).blob();
 }
 button('deliver', async () => {
   if (rendering) return;
@@ -1197,10 +1201,10 @@ window.studioTimeline={
     try{return await new Promise((ok,no)=>screen.toBlob(b=>b?ok(b):no(Error('Empty preview frame.')),'image/jpeg',.95));}
     finally{if(pictureOnly)draw();}
   },
-  async render(mainSession,from,limit){
+  async render(mainSession,from,limit,onProgress){
     if(rendering)throw Error('A finishing render is running.');pause();
     const prior=time;session=mainSession;abort=false;rendering=true;deliveryAbort=new AbortController();
-    try{return await capture({fps:+$('fps').value,normalize:$('normalize').checked},from,limit);}
+    try{return await capture({fps:+$('fps').value,normalize:$('normalize').checked},from,limit,onProgress);}
     finally{await req('/frames-drop','{}').catch(()=>{});rendering=false;deliveryAbort=null;seek(prior);}
   },
   cancel(){abort=true;deliveryAbort?.abort();}

@@ -126,9 +126,14 @@ enum Renderer {
         guard p.terminationStatus==0 else {throw StudioError("AI fill failed. "+String((String(decoding:data,as:UTF8.self)).suffix(550)))}
     }
     static func stamp(_ t:Double)->String {String(format:"%.6f",locale:Locale(identifier:"en_US_POSIX"),t)}
+    static func frameStep(_ media: Media) -> Double {
+        let parts=media.rate.split(separator:"/").compactMap { Double($0) }
+        guard let n=parts.first,n>0 else {return 1/30.0}
+        return (parts.count==2 ? parts[1]:1)/n
+    }
     static func sourceFrame(_ e: Edit,_ m: Media,_ time: Double) throws -> Data {
         let w=min(960,m.width), h=max(2,Int(Double(w*m.height)/Double(m.width)))
-        return try run("ffmpeg",["-v","error","-nostdin","-ss",stamp(min(time,max(0,m.duration-0.1))),"-protocol_whitelist","file,pipe","-i",e.source,"-vf","scale=\(w):\(h),setsar=1","-frames:v","1","-f","image2pipe","-vcodec","mjpeg","pipe:1"])
+        return try run("ffmpeg",["-v","error","-nostdin","-ss",stamp(min(time,max(0,m.duration-frameStep(m)))),"-protocol_whitelist","file,pipe","-i",e.source,"-vf","scale=\(w):\(h),setsar=1","-frames:v","1","-f","image2pipe","-vcodec","mjpeg","pipe:1"])
     }
     // Preview and export use the same filter graph. Time is measured on the original source.
     static func filterSheet(_ edit: Edit, _ media: Media, at time: Double) throws -> Data {
@@ -165,7 +170,7 @@ enum Renderer {
     static func render(_ e: Edit,_ m: Media, from position: Double, seconds: Double, frame: Bool, output: URL?, progress: URL? = nil) throws -> Data {
         let end=e.trimOut>0 ? min(m.duration,e.trimOut):m.duration
         guard e.trimIn>=0, end-e.trimIn>=0.1 else { throw StudioError("The end must follow the start by at least 0.1 seconds.") }
-        let start=min(max(position,e.trimIn),max(e.trimIn,end-0.1)), length=min(seconds,end-start)
+        let start=min(max(position,e.trimIn),max(e.trimIn,end-(frame ? frameStep(m):0.1))), length=min(seconds,end-start)
         let work=FileManager.default.temporaryDirectory.appendingPathComponent("heart-render-"+UUID().uuidString)
         try FileManager.default.createDirectory(at:work,withIntermediateDirectories:true)
         defer { try? FileManager.default.removeItem(at:work) }
@@ -358,6 +363,7 @@ enum Renderer {
         if let audio {args += ["-map",audio,"-c:a","aac","-b:a","192k"]} else {args += ["-an"]}
         if frame {args += ["-frames:v","1","-f","image2pipe","-vcodec","mjpeg","pipe:1"]}
         else if let output {args += ["-t",stamp(length),"-c:v","libx264","-preset","veryfast","-crf","18","-pix_fmt","yuv420p","-movflags","+faststart","-n",output.path]}
+        if !frame, let progress {args.insert(contentsOf:["-progress",progress.path+".encoding"],at:0)}
         return try run("ffmpeg",args,work)
     }
 }

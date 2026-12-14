@@ -13,7 +13,9 @@ function wave(buffer){
   tag(0,'RIFF');u32(4,36+2*samples*channels);tag(8,'WAVE');tag(12,'fmt ');u32(16,16);u16(20,1);u16(22,channels);u32(24,buffer.sampleRate);u32(28,buffer.sampleRate*channels*2);u16(32,channels*2);u16(34,16);tag(36,'data');u32(40,2*samples*channels);
   const pcm=new Int16Array(samples*channels);
   for(let c=0;c<channels;c++){const data=buffer.getChannelData(c);for(let i=0;i<samples;i++)pcm[i*channels+c]=Math.round(Math.max(-1,Math.min(1,data[i]))*32767);}
-  return new Blob([header,pcm],{type:'audio/wav'});
+  const blob=new Blob([header,pcm],{type:'audio/wav'});
+  blob.silent=!pcm.some(sample=>sample!==0);
+  return blob;
 }
 export async function mixWave(layers,lanes,seconds,decode,role,from=0){
   const rate=48000,context=new OfflineAudioContext(2,Math.ceil(seconds*rate),rate);

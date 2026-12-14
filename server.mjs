@@ -1,3 +1,4 @@
+import {filmstrip} from './bridge/filmstrip.mjs';
 import {faceRoute} from './bridge/face.mjs';
 import {finishingCues} from './bridge/finishing-cues.mjs';
 import {frameDelivery,demuxAudio} from './bridge/frame-delivery.mjs';
@@ -180,7 +181,23 @@ http.createServer(async(req,res)=>{
         'x-media-extension':path.extname(asset.file).slice(1),'access-control-expose-headers':'x-media-extension'});
       return fs.createReadStream(asset.file).on('error',()=>res.destroy()).pipe(res);
     }
-    if(req.method==='GET' && route==='/status') return reply(200,{state:s.state || 'idle',captionSource:s.captionSource,meter:s.mixMeter,message:s.error || (fs.existsSync(path.join(s.dir,'progress'))?fs.readFileSync(path.join(s.dir,'progress'),'utf8'):'Rendering on your Mac…')});
+    if(req.method==='GET'&&route==='/filmstrip'){
+      const page=Number(url.searchParams.get('page')??-1);
+      if(!s.files.source||!Number.isSafeInteger(page)||page< -1)return reply(400,{error:'Invalid filmstrip range.'});
+      s.stripAbort?.abort();const control=new AbortController();s.stripAbort=control;
+      res.once('close',()=>control.abort());
+      try{return reply(200,await filmstrip(s.files.source,s.media,page,control.signal));}
+      finally{if(s.stripAbort===control)delete s.stripAbort;}
+    }
+    if(req.method==='GET' && route==='/status'){
+      const progress=path.join(s.dir,'progress'),stats=progress+'.encoding';
+      let fraction=null;
+      if(s.renderSeconds>0&&fs.existsSync(stats)){
+        const time=[...fs.readFileSync(stats,'utf8').matchAll(/^out_time_us=(\d+)/gm)].at(-1);
+        if(time)fraction=Math.min(.99,Number(time[1])/1e6/s.renderSeconds);
+      }
+      return reply(200,{state:s.state||'idle',captionSource:s.captionSource,meter:s.mixMeter,fraction,message:s.error||(fs.existsSync(progress)?fs.readFileSync(progress,'utf8'):'Rendering on your Mac…')});
+    }
     if(req.method==='GET' && route==='/result' && s.state==='done'){
       const result=path.join(s.dir,'result.mp4');
       res.writeHead(200,{'content-type':'video/mp4','content-length':fs.statSync(result).size});
@@ -476,7 +493,8 @@ http.createServer(async(req,res)=>{
       if(route==='/frame'||route==='/layout-frame'){const {stdout}=await invocation(s,route.slice(1),cfg,at);res.writeHead(200,{'content-type':'image/jpeg'});return res.end(stdout);}
       if(rendering) return reply(409,{error:'Another Studio render is running.'});
       const dest=path.join(s.dir,'result.mp4'),progress=path.join(s.dir,'progress');
-      for(const f of [dest,progress]) fs.rmSync(f,{force:true});
+      s.renderSeconds=Math.min(edit.trimOut||s.media.duration,s.media.duration)-edit.trimIn;
+      for(const f of [dest,progress,progress+'.encoding']) fs.rmSync(f,{force:true});
       s.mixMeter=null;s.captionSource='';rendering=true;background=true;s.state='running';s.error='';
       (async()=>{
         const track=edit.smartCrop && !edit.crop && edit.framing==='9:16 fill';
