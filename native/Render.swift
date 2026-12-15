@@ -49,6 +49,7 @@ struct Edit: Codable, Equatable {
     var aiFill: Bool?, removalEnabled: Bool?
     var watermarkOpacity: Double?
     var logo: String?
+    var logoFrom: Double?, logoUntil: Double?
     var logoX: Double?, logoY: Double?, logoScale: Double?, logoOpacity: Double?
     var removalStart = 0.0, removalEnd = 0.0
 }
@@ -323,7 +324,10 @@ enum Renderer {
             let height=max(1,Int(Double(h)*(e.logoScale ?? 0.16)))
             args += ["-protocol_whitelist","file,pipe","-i",logo]
             graph+=";[\(next):v]scale=\(width):\(height):force_original_aspect_ratio=decrease,format=rgba,colorchannelmixer=aa=\(e.logoOpacity ?? 0.34)[mark]"
-            graph+=";"+video+"[mark]overlay=x=W*\(e.logoX ?? 0.88)-w/2:y=H*\(e.logoY ?? 0.90)-h/2:eof_action=repeat[marked]"
+            let from=(e.logoFrom ?? e.trimIn)-start
+            let until=(e.logoUntil ?? end)-start
+            let visible="enable='gte(t,\(from))*lt(t,\(until))'"
+            graph+=";"+video+"[mark]overlay=x=W*\(e.logoX ?? 0.88)-w/2:y=H*\(e.logoY ?? 0.90)-h/2:eof_action=repeat:\(visible)[marked]"
             video="[marked]"; next+=1
         }
         let original = m.audio && !e.mute && (e.music.isEmpty || !e.replaceMusic)

@@ -90,6 +90,9 @@ function settings(s,opts){
   if(!result.host && opts.useDefaultHost===true)result.host=s.defaultHost||'';
   if(opts.brandLogo&&s.files.logo){
     result.logo=s.files.logo;
+    const {from,until}=opts.brandLogo;
+    if(Number.isFinite(from)&&from>=0)result.logoFrom=from;
+    if(Number.isFinite(until)&&until>=0)result.logoUntil=until;
     for(const [key,min,max] of [['X',0,1],['Y',0,1],['Scale',.05,4],['Opacity',0,1]]){
       const value=opts.brandLogo[key.toLowerCase()];
       if(Number.isFinite(value))result['logo'+key]=Math.max(min,Math.min(max,value));

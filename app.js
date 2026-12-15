@@ -36,34 +36,51 @@ function showTracks(){
   const edit=settings(),names={'Hook':'hook','Banner':'banner','Watermark':'watermark','Host':'host','Subscribe sticker':'sticker','Closing badge':'badge','Watermark removal':'removal'};
   const spans=overlaySpans(edit,duration),end=edit.trimOut||duration;
   if(currentHost||edit.useDefaultHost)spans.push({label:'Host',start:edit.trimIn,end});
-  if(edit.brandLogo)spans.push({label:'Image watermark',start:edit.trimIn,end});
+  if(edit.brandLogo)spans.push({label:'Image watermark',
+    start:Math.min(end,Math.max(edit.trimIn,edit.brandLogo.from??edit.trimIn)),
+    end:Math.max(edit.trimIn,Math.min(end,edit.brandLogo.until??end))});
   if(edit.watermark.trim())spans.push({label:'Watermark',start:edit.trimIn,end});
   for(const span of spans){
     const layer=names[span.label],custom=room?.resolvedLayers()[layer];
     if(custom){span.start=Math.max(edit.trimIn,custom.start);span.end=Math.min(end,custom.end);}
-    if(span.end<=span.start)continue;
+    const imageMark=span.label==='Image watermark';
+    if(span.end<=span.start&&!imageMark)continue;
     const row=document.createElement('button'),bar=document.createElement('i');
     row.className='overlay-row';row.textContent=span.label+' · '+timecode(span.start)+' – '+timecode(span.end);
     bar.style.setProperty('--from',100*span.start/duration+'%');bar.style.setProperty('--to',100*(1-span.end/duration)+'%');
-    if(span.label==='Image watermark'){
+    if(imageMark){
       const label=document.createElement('span'),thumb=document.createElement('canvas');
       thumb.width=thumb.height=32;
       const factor=32/Math.max(logoImage.width,logoImage.height);
       const w=logoImage.width*factor,h=logoImage.height*factor;
       thumb.getContext('2d').drawImage(logoImage,(32-w)/2,(32-h)/2,w,h);
       label.append(thumb,row.textContent);row.replaceChildren(label,bar);row.title=edit.brandLogo.name;
-      row.onclick=()=>{document.querySelector('nav [data-tool="Brand"]').click();$('logoPlacement').scrollIntoView({block:'nearest'});};
-      list.append(row);continue;
+      row.onclick=()=>{
+        $('position').value=span.start;
+        document.querySelector('nav [data-tool="Brand"]').click();
+        $('logoPlacement').scrollIntoView({block:'nearest'});
+      };
+    }else{
+      row.append(bar);row.onclick=()=>act(async()=>{
+        $('position').value=span.start;updateTimeline();
+        await renderEdit('preview',{...settings(),position:span.start});
+      });
     }
-    row.append(bar);row.onclick=()=>act(async()=>{
-      $('position').value=span.start;updateTimeline();
-      await renderEdit('preview',{...settings(),position:span.start});
-    });
     list.append(row);
     const handles=document.createElement('div');handles.className='range-handles';
     for(const edge of ['start','end']){
       const input=document.createElement('input');input.type='range';input.min=edit.trimIn;input.max=end;input.step='.05';input.value=span[edge];input.setAttribute('aria-label',span.label+' '+edge);input.title=span.label+' '+edge;
       input.onchange=()=>act(async()=>{
+        if(imageMark){
+          const from=edge==='start'?+input.value:span.start;
+          const until=edge==='end'?+input.value:span.end;
+          if(until<=from)throw Error('Set the watermark end after its start.');
+          brandLogo.from=from<=edit.trimIn?undefined:from;
+          brandLogo.until=until>=end-.025?undefined:until;
+          $('position').value=edge==='start'?from:Math.max(from,until-1/filmRate);
+          await showFrame();
+          return;
+        }
         $('layerName').value=layer;room.showLayer();
         room.range(layer,edge==='start'?+input.value:span.start,edge==='end'?+input.value:span.end,+$('layerX').value,+$('layerY').value);
       });
@@ -162,8 +179,9 @@ async function showFrame(at=Number($('position').value),raw=false,source=false){
   $('player').pause();$('player').hidden=true;$('empty').hidden=true;
   if(frameURL)URL.revokeObjectURL(frameURL);frameURL=URL.createObjectURL(frame);
   $('frame').dataset.view=raw||source?'Source frame':'Edited frame';$('frame').src=frameURL;await $('frame').decode();$('surface').hidden=false;fit();if(!raw&&!source){
-    if(!shared&&brandLogo)drawBrandLogo(brandLogo);
-    paintLogoHandle(brandLogo||shared?.logoInfo?.());
+    const visible=brandLogo&&at>=(brandLogo.from??0)&&at<(brandLogo.until??Infinity);
+    if(!shared&&visible)drawBrandLogo(brandLogo);
+    paintLogoHandle(visible?brandLogo:shared?.logoInfo?.());
   }
 }
 function fit(){
@@ -838,7 +856,7 @@ async function syncTimeline(){
       const blob=currentHost||await(await post('/finish-host',{defaultHost:true})).blob();
       visual('host','Host',edit.trimIn,end,{file:blob,assetKey:'host:'+assetRevision,shape:'host',gain:0,x:edit.hostSide==='right'?.96:.04,y:.93});
     }
-    if(brandLogo&&logoFile)visual('brandLogo',logoFile.name,edit.trimIn,end,{...brandLogo,file:logoFile,assetKey:'brandLogo:'+assetRevision});
+    if(brandLogo&&logoFile)visual('brandLogo',logoFile.name,brandLogo.from??edit.trimIn,brandLogo.until??end,{...brandLogo,file:logoFile,assetKey:'brandLogo:'+assetRevision});
     if(edit.watermark.trim())visual('watermark','Watermark',edit.trimIn,end,{words:edit.watermark,size:4.2,x:.87,y:.93,opacity:edit.watermarkOpacity,stroke:0,shadow:0});
     for(const span of overlaySpans(edit,duration)){
       const sticker=span.label==='Subscribe sticker',badge=span.label==='Closing badge';if(!sticker&&!badge)continue;
@@ -973,7 +991,7 @@ async function applyBrandLogo(record){
   catch(e){image.close();throw e;}
   linked()?.removeLogo?.();
   logoImage?.close();logoImage=image;logoFile=record.file;
-  brandLogo={name:record.file.name,libraryId:record.id,aspect:image.width/image.height,x:.88,y:.9,scale:.16,opacity:.34,...record.placement};
+  brandLogo={from:brandLogo?.from,until:brandLogo?.until,name:record.file.name,libraryId:record.id,aspect:image.width/image.height,x:.88,y:.9,scale:.16,opacity:.34,...record.placement};
   assetRevision++;mode='';sharedFields();
   logoProgress(80,'Rendering the edited frame…');
   await showFrame();
@@ -1020,7 +1038,11 @@ function paintLogoHandle(l){
   const ratio=r.width/r.height,aspect=l.aspect||1;
   Object.assign(box.style,{left:l.x*100+'%',top:l.y*100+'%',width:100*l.scale*Math.min(1,aspect/ratio)+'%',height:100*l.scale*Math.min(1,ratio/aspect)+'%',transform:'translate(-50%,-50%) rotate('+(l.rotation||0)+'deg)'});
 }
-$('logoPlace').onclick=()=>act(async()=>{mode='';await showFrame();surface.scrollIntoView({block:'nearest'});});
+$('logoPlace').onclick=()=>act(async()=>{
+  mode='';
+  if(brandLogo)$('position').value=Math.max(settings().trimIn,brandLogo.from??0);
+  await showFrame();surface.scrollIntoView({block:'nearest'});
+});
 $('logoHandle').onpointerdown=e=>{
   if(busy||e.button!==0||!e.isPrimary)return;
   const api=linked(),l=brandLogo||api?.logoInfo();if(!l)return;
