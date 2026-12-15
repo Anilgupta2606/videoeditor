@@ -142,14 +142,14 @@ function settings(){
 }
 async function showFrame(at=Number($('position').value),raw=false,source=false){
   if(mode==='shotCrop'){mode='';anchor=null;$('rectangle').hidden=true;}
-  $('layerHandle').hidden=true;layout.close();resetComparison();
+  $('logoHandle').hidden=true;$('logoLive').hidden=true;$('layerHandle').hidden=true;layout.close();resetComparison();
   updateTimeline();
   const shared=!raw&&!source&&linked();
   if(shared)await syncTimeline();
   const frame=shared?await shared.frame(at-settings().trimIn):await (await post(raw?'/raw-frame':source?'/frame':'/layout-frame',{...settings(),...room?.renderFields(),position:at,...(raw?room.rawAt(at):{})})).blob();
   $('player').pause();$('player').hidden=true;$('empty').hidden=true;
   if(frameURL)URL.revokeObjectURL(frameURL);frameURL=URL.createObjectURL(frame);
-  $('frame').dataset.view=raw||source?'Source frame':'Edited frame';$('frame').src=frameURL;await $('frame').decode();$('surface').hidden=false;fit();
+  $('frame').dataset.view=raw||source?'Source frame':'Edited frame';$('frame').src=frameURL;await $('frame').decode();$('surface').hidden=false;fit();if(shared)paintLogoHandle(shared.logoInfo?.());
 }
 function fit(){
   const img=$('frame'),monitor=document.querySelector('.monitor');
@@ -162,6 +162,7 @@ for(const panel of document.querySelectorAll('[data-panel]')){
   const b=document.createElement('button');b.textContent=panel.dataset.panel;b.dataset.tool=panel.dataset.panel;
   panel.id='panel-'+panel.dataset.panel;b.setAttribute('aria-controls',panel.id);b.setAttribute('aria-pressed',String(!panel.hidden));b.classList.toggle('active',!panel.hidden);
   b.onclick=()=>{for(const el of document.querySelectorAll('[data-panel]'))el.hidden=el!==panel;for(const el of document.querySelectorAll('nav button')){el.classList.toggle('active',el===b);el.setAttribute('aria-pressed',String(el===b));}
+    if(panel.dataset.panel==='Brand'&&loaded&&!busy&&linked()?.logoInfo?.())act(()=>showFrame());else $('logoHandle').hidden=true;
     if(matchMedia('(max-width:740px)').matches)panel.scrollIntoView({block:'start'});
   };
   document.querySelector('nav').append(b);
@@ -544,7 +545,7 @@ for(const [id,which] of [['inspectSource','source'],['inspectExport','export']])
   status(data.items.length+' findings ready.');
 });
 const db=new Promise((resolve,reject)=>{
-  const open=indexedDB.open('heart-studio-host',1);open.onupgradeneeded=()=>open.result.createObjectStore('pictures');
+  const open=indexedDB.open('heart-studio-host');open.onupgradeneeded=()=>open.result.createObjectStore('pictures');
   open.onsuccess=()=>resolve(open.result);open.onerror=()=>reject(open.error);
 });
 let hostPictures=[];
@@ -623,7 +624,7 @@ $('openPortable').onchange=()=>act(async()=>{
 });
 async function ensureFinishing(){
   await syncTimeline();if(linked())return;
-  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html';
+  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=brand-drag-1';
   const limit=Date.now()+120000;
   while(!linked()){
     operation?.signal.throwIfAborted();if(Date.now()>limit)throw Error('Finishing timeline did not open.');
@@ -760,7 +761,7 @@ $('finishDialog').addEventListener('cancel',e=>{e.preventDefault();$('finishFram
 $('phoneReview').onclick=()=>act(async()=>{await ensureFinishing();$('finishDialog').showModal();linked().showPhone();});
 $('finish').onclick=()=>act(async()=>{
   await syncTimeline();$('finishDialog').showModal();
-  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html';
+  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=brand-drag-1';
 });
 async function syncTimeline(){
   const snapshot=settings();delete snapshot.position;
@@ -838,12 +839,21 @@ function sharedFields(){
 const logoProps={X:'x',Y:'y',Scale:'scale',Opacity:'opacity'};
 const savedLogos=new Map();
 async function storeLogo(record){
-  const database=await db;
-  await new Promise((ok,no)=>{
-    const tx=database.transaction('pictures','readwrite');
-    tx.objectStore('pictures').put(record,'logo:'+record.id);
-    tx.oncomplete=ok;tx.onabort=()=>no(tx.error);
-  });
+  const backupKey='heart-studio.logo.'+record.id;
+  try{
+    const database=await db;
+    await new Promise((ok,no)=>{
+      const tx=database.transaction('pictures','readwrite');
+      tx.objectStore('pictures').put(record,'logo:'+record.id);
+      tx.oncomplete=ok;tx.onabort=()=>no(tx.error);
+    });
+    try{localStorage.removeItem(backupKey);}catch{}
+  }catch{
+    const data=await new Promise((ok,no)=>{
+      const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=()=>no(reader.error);reader.readAsDataURL(record.file);
+    });
+    localStorage.setItem(backupKey,JSON.stringify({id:record.id,name:record.file.name,placement:record.placement,data}));
+  }
   savedLogos.set(record.id,record);
 }
 function logoMenu(selected){
@@ -855,12 +865,21 @@ const logosReady=db.then(database=>new Promise((ok,no)=>{
   const req=database.transaction('pictures').objectStore('pictures').getAll(IDBKeyRange.bound('logo:','logo:￿'));
   req.onsuccess=()=>{for(const record of req.result)savedLogos.set(record.id,record);logoMenu();ok();};
   req.onerror=()=>no(req.error);
-})).catch(()=>{});
+})).catch(e=>{$('logoMessage').textContent='Primary logo storage unavailable: '+e.message;}).then(async()=>{
+  try{
+    for(const key of Object.keys(localStorage).filter(key=>key.startsWith('heart-studio.logo.'))){
+      const {id,name,placement,data}=JSON.parse(localStorage.getItem(key));
+      const bytes=Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0));
+      savedLogos.set(id,{id,placement,file:new File([bytes],name,{type:'image/png'})});
+    }
+    logoMenu();
+  }catch(e){$('logoMessage').textContent='Could not read the backup logo library: '+e.message;}
+});
 function brandLogoFields(){
   const l=linked()?.logoInfo();
   $('logoPlacement').disabled=!l;
   $('logoActive').textContent=l?'On this edit · '+l.name:'No logo on this edit.';
-  if(!l)return;
+  if(!l){$('logoHandle').hidden=true;return;}
   for(const [suffix,key] of Object.entries(logoProps)){
     const percent=Math.round(l[key]*100);
     $('logo'+suffix).value=percent;$('logo'+suffix+'Value').value=percent+'%';
@@ -871,33 +890,75 @@ async function applyBrandLogo(record){
   await linked().setLogoWatermark(record.file,record.id,record.placement);
   sharedFields();await showFrame();
 }
-$('logoFile').onchange=()=>act(async()=>{
+async function saveSelectedLogo(){
   const original=$('logoFile').files[0];if(!original)return;
-  await logosReady;
-  const clear=$('logoClear').checked;
-  const id=JSON.stringify([original.name,original.size,original.lastModified,clear]);
-  const file=await logoWatermark(original,clear);
-  const record={...savedLogos.get(id),id,file};
-  await storeLogo(record);logoMenu(id);$('logoFile').value='';
-  await applyBrandLogo(record);status('Logo saved in Brand and added to this edit.');
-});
+  const message=$('logoMessage'),retry=$('logoRetry');
+  retry.hidden=false;
+  if(busy){message.textContent='Studio is busy. Retry the selected logo when the current operation finishes.';return;}
+  await act(async()=>{
+    let saved=false;
+    try{
+      message.textContent='Converting and saving '+original.name+'…';
+      await logosReady;
+      const clear=$('logoClear').checked,id=JSON.stringify([original.name,original.size,original.lastModified,clear]);
+      const file=await logoWatermark(original,clear);
+      const record={...savedLogos.get(id),id,file};
+      await storeLogo(record);saved=true;logoMenu(id);$('logoFile').value='';retry.hidden=true;
+      message.textContent='Logo saved. Preparing the preview…';
+      await applyBrandLogo(record);message.textContent='Logo saved. Drag it on the preview or pull its corner to resize.';
+    }catch(e){message.textContent=(saved?'Logo saved. Click Use saved logo to retry the preview. ':'Logo could not be saved. ')+e.message;}
+  });
+}
+$('logoFile').onchange=saveSelectedLogo;$('logoRetry').onclick=saveSelectedLogo;
 $('logoApply').onclick=()=>act(async()=>{
   const record=savedLogos.get($('savedLogo').value);if(!record)return;
-  await applyBrandLogo(record);status('Saved logo added to this edit.');
+  try{await applyBrandLogo(record);$('logoMessage').textContent='Saved logo added to this edit.';}
+  catch(e){$('logoMessage').textContent='Could not apply saved logo: '+e.message;}
 });
+async function commitLogoPlacement(fields){
+  const api=linked(),l=api?.logoInfo();if(!l)return;
+  api.edit(l.id,fields);sharedFields();
+  const record=savedLogos.get(l.libraryId);
+  try{
+    if(record){const info=api.logoInfo();await storeLogo({...record,placement:Object.fromEntries(Object.values(logoProps).map(k=>[k,info[k]]))});}
+    $('logoMessage').textContent=record?'Placement saved for this logo.':'Placement updated for this edit.';
+  }catch(e){$('logoMessage').textContent='Placement applied to this edit, but saving for reuse failed: '+e.message;}
+  await showFrame();
+}
+function paintLogoHandle(l){
+  const box=$('logoHandle'),r=surface.getBoundingClientRect();
+  box.hidden=!l||$('panel-Brand').hidden||!r.width||!r.height||mode!=='';if(box.hidden)return;
+  const ratio=r.width/r.height,aspect=l.aspect||1;
+  Object.assign(box.style,{left:l.x*100+'%',top:l.y*100+'%',width:100*l.scale*Math.min(1,aspect/ratio)+'%',height:100*l.scale*Math.min(1,ratio/aspect)+'%',transform:'translate(-50%,-50%) rotate('+(l.rotation||0)+'deg)'});
+}
+$('logoPlace').onclick=()=>act(async()=>{mode='';await showFrame();surface.scrollIntoView({block:'nearest'});});
+$('logoHandle').onpointerdown=e=>{
+  if(busy||e.button!==0||!e.isPrimary)return;
+  const api=linked(),l=api?.logoInfo();if(!l)return;
+  e.stopPropagation();e.preventDefault();
+  const box=$('logoHandle'),r=surface.getBoundingClientRect(),canvas=$('logoLive'),resize=e.target===$('logoGrip');
+  const cx=r.left+l.x*r.width,cy=r.top+l.y*r.height,initial=Math.max(1,Math.hypot(e.clientX-cx,e.clientY-cy));
+  canvas.width=Math.max(1,Math.round(r.width*devicePixelRatio));canvas.height=Math.max(1,Math.round(r.height*devicePixelRatio));
+  let fields={};
+  const move=ev=>{
+    if(ev.pointerId!==e.pointerId)return;
+    const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+    fields=resize?{scale:clamp(l.scale*Math.hypot(ev.clientX-cx,ev.clientY-cy)/initial,.05,4)}:
+      {x:clamp(l.x+(ev.clientX-e.clientX)/r.width,0,1),y:clamp(l.y+(ev.clientY-e.clientY)/r.height,0,1)};
+    api.drawLogoPlacement(canvas,l.id,fields);canvas.hidden=false;paintLogoHandle({...l,...fields});
+  };
+  function end(ev){
+    if(ev.pointerId!==e.pointerId)return;
+    window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",end);window.removeEventListener("pointercancel",end);
+    canvas.hidden=true;paintLogoHandle(l);
+    if(ev.type==='pointerup'&&Object.keys(fields).length)act(()=>commitLogoPlacement(fields));
+  }
+  window.addEventListener("pointermove",move);window.addEventListener("pointerup",end);window.addEventListener("pointercancel",end);
+};
 for(const [suffix,key] of Object.entries(logoProps)){
   const input=$('logo'+suffix);
   input.oninput=()=>{$('logo'+suffix+'Value').value=input.value+'%';};
-  input.onchange=()=>act(async()=>{
-    const api=linked(),l=api?.logoInfo();if(!l)return;
-    api.edit(l.id,{[key]:Number(input.value)/100});sharedFields();
-    const record=savedLogos.get(l.libraryId);
-    if(record){
-      const info=api.logoInfo();
-      await storeLogo({...record,placement:Object.fromEntries(Object.values(logoProps).map(k=>[k,info[k]]))});
-    }
-    await showFrame();
-  });
+  input.onchange=()=>act(()=>commitLogoPlacement({[key]:Number(input.value)/100}));
 }
 $('logoRemove').onclick=()=>act(async()=>{
   linked()?.removeLogo();sharedFields();await showFrame();status('Logo removed from this edit. It is still saved in Brand.');
@@ -905,7 +966,7 @@ $('logoRemove').onclick=()=>act(async()=>{
 $('sharedSelect').onchange=sharedFields;
 $('loadShared').onclick=()=>act(async()=>{
   await syncTimeline();
-  if(!linked()&&!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html';
+  if(!linked()&&!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=brand-drag-1';
   if(linked())sharedFields();
 });
 $('applyShared').onclick=()=>act(async()=>{
