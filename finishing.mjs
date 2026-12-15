@@ -1165,7 +1165,7 @@ async function exactFrame(at,pictureOnly=false){
 window.studioTimeline={
   showPhone(){if(!$('phonePlatform').value)$('phonePlatform').value='youtube';phoneGuides();$('phoneCheck').click();},
   update:initialize,
-  async setLogoWatermark(file){
+  async setLogoWatermark(file,libraryId,placement){
     const existing=layers.find(l=>l.logoWatermark),length=duration();
     const asset=await ingest(file,false);
     const layer=await addAsset(asset,0);
@@ -1176,7 +1176,16 @@ window.studioTimeline={
       const previous=media.get(existing.id);
       if(previous){URL.revokeObjectURL(previous.url);media.delete(existing.id);}
     }
+    Object.assign(layer,placement,{libraryId});
     refresh();
+  },
+  logoInfo(){
+    const l=layers.find(item=>item.logoWatermark);
+    if(l){const {id,libraryId,name,x,y,scale,opacity}=l;return {id,libraryId,name,x,y,scale,opacity};}
+  },
+  removeLogo(){
+    const logo=layers.find(item=>item.logoWatermark);
+    if(logo){chosen=logo.id;$('remove').click();}
   },
   portable(){
     const data=snapshot(),ids=new Set(data.layers.map(l=>l.asset).filter(Boolean));

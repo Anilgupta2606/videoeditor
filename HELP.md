@@ -212,6 +212,6 @@ Leave **Include original video** checked to reopen on another Mac with Studio. I
 
 ### Turn a logo into a watermark
 
-Import a clip, then open **Brand → Logo watermark**. Choose a PNG, JPEG, or WebP and click **Convert and add watermark**. Studio preserves transparent areas, trims empty margins and turns the artwork white with subtle shading. For a logo on a flat background, select **Remove solid background** to remove colors matching its top-left corner. A transparent PNG works best.
+Import a clip, then open **Brand → Logo watermark**. Choose a PNG, JPEG or WebP under **Upload and save logo**. Studio converts it to translucent white, adds it to the edit, and keeps it in **Saved logos** in this browser. For an opaque logo on a flat background, tick **Remove a solid background** before uploading.
 
-The mark appears at the lower right at 34% opacity across the current edit. In **Finishing timeline**, select the watermark image to move, resize, rotate, change opacity or delete it. Uploading another logo replaces the image and keeps its placement. Edited preview, MP4 export and portable projects include the layer.
+Use the horizontal position, vertical position, size and opacity sliders in **Brand**. Release a slider to update the edited preview. Studio remembers the placement for that logo. On another video, choose it under **Saved logos** and click **Use saved logo**. **Remove from this edit** keeps the logo in your library. Clearing site data clears the library. Portable projects include their applied logo.
