@@ -1,5 +1,7 @@
 // Put one explanation beside each group of related controls.
 const features = [
+  ['shortAnalyze','Find Shorts','Enter how many seconds to keep. Studio checks the original video for speech and visual changes. Review the suggested source times before opening a Short.'],
+  ['shortOpen','Edit this Short','The selected ranges play in the order shown. Open your Short to add filters, captions or branding, then export an MP4.'],
   ['filmScale','Timeline frames','Whole sequence shows pictures from across the edit. Consecutive frames shows neighboring pictures one frame apart. Click one to see that moment.'],
   ['thumbnail','Capture a cover','Move the time marker, choose whether to show your layers, then click Capture. Download JPEG saves the picture you see here.'],
   ['markIn','Keep part of the video','Move the marker to the first second you want to keep and set the start. Move it again and set the end. The striped parts are left out.'],

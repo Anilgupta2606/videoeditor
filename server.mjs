@@ -1,3 +1,4 @@
+import {checkTarget,planShorts} from './bridge/short-planner.mjs';
 import {filmstrip} from './bridge/filmstrip.mjs';
 import {faceRoute} from './bridge/face.mjs';
 import {finishingCues} from './bridge/finishing-cues.mjs';
@@ -28,7 +29,7 @@ const port=8937, local='http://127.0.0.1:'+port;
 const allowed=new Set([local,'https://anilgupta2606.github.io']);
 const assets={'/':'index.html','/index.html':'index.html','/edit-session.mjs':'edit-session.mjs','/app.js':'app.js','/studio.css':'studio.css','/feature-help.css':'feature-help.css','/feature-help.mjs':'feature-help.mjs'};
 for(const ext of ['html','css','mjs'])assets['/finishing.'+ext]='finishing.'+ext;
-for(const name of ['sequence','cut-room','titles','title-fonts','offline-mix','shared-layers','portable','phone-guides'])assets['/'+name+'.mjs']=name+'.mjs';
+for(const name of ['sequence','cut-room','titles','title-fonts','offline-mix','shared-layers','portable','phone-guides','shorts-tab'])assets['/'+name+'.mjs']=name+'.mjs';
 for(const name of fs.readdirSync(path.join(root,'fonts')).filter(name=>name.endsWith('.ttf')))assets['/fonts/'+name]='fonts/'+name;
 let fontCatalog;
 for(const name of ['subscribe','thumb','closing-badge'])assets['/artwork/'+name+'.png']='artwork/'+name+'.png';
@@ -165,7 +166,7 @@ http.createServer(async(req,res)=>{
       const id=randomUUID(),dir=path.join(base,id);
       fs.mkdirSync(dir);const file=path.join(dir,'source'+path.extname(s.files.source));
       try{fs.linkSync(s.files.source,file);}catch(e){fs.rmSync(dir,{recursive:true,force:true});throw e;}
-      sessions.set(id,{id,dir,files:{source:file},media:s.library.get('base').info,used:Date.now(),draftOnly:true});
+      sessions.set(id,{id,dir,files:{source:file},media:s.media,used:Date.now(),draftOnly:true});
       return reply(200,{id});
     }
     if(s.draftOnly&&route==='/release-draft'&&req.method==='POST'){
@@ -411,6 +412,32 @@ http.createServer(async(req,res)=>{
           if(match){song=match;why=picked.why;}
         }catch(e){if(s.cancelled)throw e;}
         return reply(200,{song,why,date});
+      }
+      if(route==='/clear-short-export'){
+        if(s.lastExport)fs.rmSync(s.lastExport.file,{force:true});s.lastExport=null;delete s.analyses?.export;return reply(200,{});
+      }
+      if(route==='/shorts-plan'||route==='/shorts-shot'){
+        const base=s.library?.get('base');if(!base)throw Error('Import a source video first.');
+        if(route==='/shorts-shot'){
+          const {start,end}=opts;
+          if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end>base.info.duration+.001||end-start<.015||end-start>180.001)throw Error('Choose a source range of up to 180 seconds.');
+          const file=path.join(s.dir,randomUUID()+'.mp4');
+          try{
+            const ff=['/opt/homebrew/bin/ffmpeg','/usr/local/bin/ffmpeg'].find(fs.existsSync);
+            await task(s,ff,['-v','error','-nostdin','-ss',start.toFixed(6),'-protocol_whitelist','file,pipe','-i',base.file,'-t',(end-start).toFixed(6),'-map','0:v:0','-map','0:a:0?','-vf','scale=640:640:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1','-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',file]);
+            res.writeHead(200,{'content-type':'video/mp4','content-length':fs.statSync(file).size});await pipeline(fs.createReadStream(file),res,{signal:s.abort.signal});return;
+          }finally{fs.rmSync(file,{force:true});}
+        }
+        checkTarget(opts.seconds,base.info.duration);
+        if(!base.shortAnalysis)base.shortAnalysis=await analyze(root,s,base.file,base.info,invocation);
+        const result=await planShorts(base.shortAnalysis,opts.seconds,opts.count,opts.mode,async candidates=>{
+          try{
+            const response=await invocation(s,'short-rank',JSON.stringify(candidates));
+            const order=JSON.parse(response.stdout).order;
+            return typeof order==='string'?order.split(',').map(x=>x.trim()).filter(x=>/^\d+$/.test(x)).map(Number):[];
+          }catch(e){if(s.abort.signal.aborted)throw e;return [];}
+        });
+        return reply(200,result);
       }
       if(route==='/inspect'){
         const which=opts.which==='export'?'export':'source';

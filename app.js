@@ -1,3 +1,4 @@
+import {shortsTab} from './shorts-tab.mjs';
 import {packStudio,unpackStudio} from './portable.mjs';
 import {faceTab} from './face-tab.mjs';
 import {seconds} from './sequence.mjs';
@@ -76,6 +77,7 @@ function updateTimeline(){
   $('trimTools').hidden=!loaded;
   if(loaded){
     faceControls.clearStale();
+    $('title').textContent=room?.project()?.shortName?sourceName+' · '+room.project().shortName:sourceName;
     const edit=settings(),end=Math.min(edit.trimOut||duration,duration);
     const badge=overlaySpans(edit,duration).find(row=>row.label==='Closing badge');
     const range=badge&&(room?.resolvedLayers().badge||badge);
@@ -92,6 +94,7 @@ function lock(value){
   $('cancel').textContent='Cancel';$('cancel').disabled=false;busy=value;document.body.classList.toggle('busy',busy);$('cancel').hidden=!value;
   for(const id of ['controls','phoneReview','export','preview','position','compare','timelineCrop','timelineClearCrop','shotCrop','clearShotCrop']) $(id).disabled=busy || !loaded;
   if(!busy && loaded){updateTimeline();room?.record();}
+  $('shortControls').disabled=busy||!session;
   $('openPortable').disabled=busy||!session;
   $('source').disabled=busy || !session;$('importLink').disabled=busy || !session;
 }
@@ -217,6 +220,7 @@ async function backgroundTitles(generation,markdown){
 }
 async function installSource(info,name,file=null,autoTitles=true){
     stopDraft();editedTitleFields.clear();
+    shorts.reset(info);
     if(autoTitles)importStage('Preparing the timeline…');
     $('exportFeedback').hidden=true;faceControls.reset();clearCover();
     if(linked())await linked().flush();
@@ -440,7 +444,7 @@ async function renderEdit(name,edit,autoplay=true,playWhenReady=autoplay){
   $('surface').hidden=true;$('player').dataset.original=String(edit.original===true);$('player').src=resultURL;$('player').hidden=false;
   $('player').dataset.start=name==='preview'?Math.max(edit.trimIn||0,Math.min(edit.position||0,(edit.trimOut||duration)-.1)):(edit.trimIn||0);
   if(name==='preview'){if(playWhenReady)await $('player').play().catch(()=>{});status((edit.original?'Original preview ready.':shared?'Edited shared timeline preview ready.':'Edited playback ready · proxy up to 640 px. Export uses your selected resolution.')+captionNote);}
-  else{$('findings').replaceChildren();$('analysisInfo').textContent='';if(exportURL)URL.revokeObjectURL(exportURL);exportURL=resultURL;exportEdit=structuredClone(edit);const a=$('download');a.href=resultURL;a.download=sourceName.replace(/\.[^.]+$/,'')+'.edited.mp4';a.hidden=false;
+  else{$('findings').replaceChildren();$('analysisInfo').textContent='';if(exportURL)URL.revokeObjectURL(exportURL);exportURL=resultURL;exportEdit=structuredClone(edit);const a=$('download');a.href=resultURL;a.download=sourceName.replace(/\.[^.]+$/,'')+(room.project().shortName?'.'+room.project().shortName:'.edited')+'.mp4';a.hidden=false;
     const bundle=$('downloadBundle');bundle.hidden=true;
     if(bundleURL){URL.revokeObjectURL(bundleURL);bundleURL='';}
     if(markdown?.trim()){
@@ -718,6 +722,32 @@ room=cutRoom({ephemeralPost:()=>internalDraft,$,act,post,request,status,settings
 let autosaveTimer;
 $('controls').addEventListener('input',()=>{clearTimeout(autosaveTimer);autosaveTimer=setTimeout(()=>{if(!busy && loaded)room.record();},600);});
 $('controls').addEventListener('change',()=>{if(!busy && loaded)room.record();});
+const shorts=shortsTab({$,act,post,status,room,
+  async importVideo(link){
+    const info=await(await post('/import-link',{link})).json();
+    await installSource(info,info.name,null,false);
+  },
+  async remember(){
+    const doc=structuredClone(room.snapshot());
+    if(linked())await syncTimeline();
+    return {doc,finish:linked()?.portable()};
+  },
+  async open({doc,finish,generate=false,refreshFrame=false}){
+    stopDraft();clearCover();editedTitleFields.clear();
+    if(linked())await linked().flush();
+    $('finishFrame').removeAttribute('src');linkReady=false;finishingData=null;finishingKey='';baseKey=bedKey='';baseVideo=bedFile=null;
+    await room.restore(doc);
+    const bundle=$('downloadBundle');bundle.hidden=true;$('download').hidden=true;
+    exportEdit=null;await post('/clear-short-export',{});
+    $('titleChoices').replaceChildren();suggestedPairs=[];internalDraft='';
+    $('postOrigin').textContent=$('postText').value?'Publishing details for this edit.':'No publishing draft for this edit yet.';
+    $('titleNote').textContent='';
+    if(generate){$('titleNote').textContent='Preparing suggestions from the selected Short…';void backgroundTitles(titleGeneration,'');}
+    if(finish){await ensureFinishing();await linked().restorePortable(finish.data,new Map(finish.files));
+      if(refreshFrame){finishingKey='';await syncTimeline();}
+      sharedFields();}
+  }
+});
 const faceControls=faceTab({$,act,post,request,room,status});
 lock(false);
 try{const connected=await(await post('/session',{})).json();session=connected.id;macFonts=connected.fonts||[];for(const role of ['hook','banner'])fontOptions($(role+'Font'),macFonts,true);status('Connected to your Mac.');lock(false);}
