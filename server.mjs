@@ -41,7 +41,7 @@ const base=fs.mkdtempSync(path.join(os.tmpdir(),'heart-web-studio-'));
 const sessions=new Map();
 let rendering=false;
 const defaults={hookFont:"Classic",bannerFont:"Classic",hookBold:true,bannerBold:true,hookItalic:false,bannerItalic:false,hookColor:"#ffffff",bannerColor:"#ffffff",subscribeStyle:"off",smartCrop:false,duckMusic:false,hostSide:'left',bannerLow:false,source:'',host:'',music:'',hook:'',banner:'',watermark:'',hookSeconds:3,trimIn:0,trimOut:0,musicVolume:.35,musicStartOffset:0,mute:false,replaceMusic:false,sharpen:false,grade:'Original',framing:'Original',resolution:'Source',removalStart:0,removalEnd:0,removalEnabled:false,watermarkOpacity:.32};
-const roles={portrait:['jpg','jpeg','png','webp'],cutaway:['mp4','mov','m4v','mkv','webm'],source:['mp4','mov','m4v','mkv','webm'],host:['png','jpg','jpeg','webp','mp4','mov'],music:['wav','mp3','m4a','aac','flac','ogg']};
+const roles={logo:['png'],portrait:['jpg','jpeg','png','webp'],cutaway:['mp4','mov','m4v','mkv','webm'],source:['mp4','mov','m4v','mkv','webm'],host:['png','jpg','jpeg','webp','mp4','mov'],music:['wav','mp3','m4a','aac','flac','ogg']};
 const mime='application/json';
 const invocation=async(s,...args)=>{s.abort.signal.throwIfAborted();const pending=run(worker,args,{encoding:'buffer',maxBuffer:16*1024*1024,env:{...process.env,STUDIO_WEB:'1'}});
   return trackJob(s,pending).catch(e=>{throw Error(s.cancelled?'Cancelled.':String(e.stderr || 'Renderer unavailable').slice(-500));});
@@ -87,6 +87,13 @@ function settings(s,opts){
     }
   }
   if(!result.host && opts.useDefaultHost===true)result.host=s.defaultHost||'';
+  if(opts.brandLogo&&s.files.logo){
+    result.logo=s.files.logo;
+    for(const [key,min,max] of [['X',0,1],['Y',0,1],['Scale',.05,4],['Opacity',0,1]]){
+      const value=opts.brandLogo[key.toLowerCase()];
+      if(Number.isFinite(value))result['logo'+key]=Math.max(min,Math.min(max,value));
+    }
+  }
   result.aiFill=opts.aiFill===true;
   if(!result.source) throw Error('Choose a source video.');
   return result;
@@ -119,7 +126,7 @@ async function channelReference(profile,signal){
   return {videos:[],note:'Channel comparison unavailable.'};
 }
 function clearAssets(s){
-  for(const role of ['host','music']){
+  for(const role of ['host','music','logo']){
     if(s.files[role])fs.rmSync(s.files[role],{force:true});
     delete s.files[role];
   }
@@ -246,7 +253,7 @@ http.createServer(async(req,res)=>{
         const dest=path.join(s.dir,randomUUID()+'.'+ext);
         let size=0;
         try{
-          await pipeline(req,new Transform({transform(chunk,enc,cb){size+=chunk.length;cb(size>(role==='portrait'?16*1024**2:4*1024**3)?Error('File exceeds the upload limit.'):null,chunk);}}),fs.createWriteStream(dest,{flags:'wx'}),{signal:s.abort.signal});
+          await pipeline(req,new Transform({transform(chunk,enc,cb){size+=chunk.length;cb(size>(['portrait','logo'].includes(role)?16*1024**2:4*1024**3)?Error('File exceeds the upload limit.'):null,chunk);}}),fs.createWriteStream(dest,{flags:'wx'}),{signal:s.abort.signal});
           const draft={...defaults,source:dest};
           let info={};
           if(role==='source'||role==='cutaway'){
@@ -401,7 +408,7 @@ http.createServer(async(req,res)=>{
         clearAssets(s);
         return reply(200,{});
       }
-      if(route==='/clear' && ['host','music'].includes(opts.role)){if(s.files[opts.role])fs.rmSync(s.files[opts.role],{force:true});delete s.files[opts.role];return reply(200,{});}
+      if(route==='/clear' && ['host','music','logo'].includes(opts.role)){if(s.files[opts.role])fs.rmSync(s.files[opts.role],{force:true});delete s.files[opts.role];return reply(200,{});}
       if(route==='/music-pick'){
         const {songs,date}=await chart(opts.country,s.abort.signal);
         let song=songs[0],why='Top song on this chart.';
@@ -505,7 +512,7 @@ http.createServer(async(req,res)=>{
       const original=route==='/preview' && opts.original===true;
       const edit=original?{...defaults,source:s.files.source}:settings(s,opts),cfg=path.join(s.dir,'edit.json');
       if(opts.finishBase||opts.finishBed){
-        edit.host='';edit.hook='';edit.banner='';edit.watermark='';edit.subscribeStyle='off';
+        edit.logo='';edit.host='';edit.hook='';edit.banner='';edit.watermark='';edit.subscribeStyle='off';
         if(opts.finishBase){if(edit.music&&edit.replaceMusic)edit.mute=true;edit.music='';}
         else edit.bedOnly=true;
       }

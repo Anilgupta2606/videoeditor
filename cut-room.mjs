@@ -126,7 +126,7 @@ export function cutRoom({ephemeralPost,$,act,post,request,status,settings,seek,s
       pending=structuredClone(doc);$('cancelRestore').hidden=false;$('missingMedia').textContent='Relink: '+missing.join(', ');throw Error('Choose the missing files in Sequence → Relink media.');
     }
     const info=await json('/compose',{shots:doc.sequence.shots});
-    for(const role of ['host','music']){
+    for(const role of ['host','music','logo']){
       const desired=doc.attachments?.[role],current=attachments()[role];
       if(key(fileRef(current))!==key(desired)||(!desired&&current))await relinkAttachment(role,held.get(key(desired))||null);
     }

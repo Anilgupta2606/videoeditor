@@ -1184,7 +1184,7 @@ window.studioTimeline={
     if(l){const {id,libraryId,name,x,y,scale,opacity}=l;return {id,libraryId,name,x,y,scale,opacity,rotation:l.rotation,aspect:media.get(id).el.naturalWidth/media.get(id).el.naturalHeight};}
   },
   drawLogoPlacement(canvas,id,changes){
-    const logo=layers.find(l=>l.logoWatermark&&l.id===id);if(!logo)return;
+    const logo=layers.find(l=>(l.logoWatermark||l.link==='brandLogo')&&l.id===id);if(!logo)return;
     const before={x:logo.x,y:logo.y,scale:logo.scale};
     try{Object.assign(logo,changes);draw();canvas.getContext('2d').drawImage(screen,0,0,canvas.width,canvas.height);}
     finally{Object.assign(logo,before);}
@@ -1269,7 +1269,9 @@ window.addEventListener(
   'message',
   guarded(async (e) => {
     if (e.origin !== location.origin || e.source !== parent) return;
-    if (e.data.type === 'finish-open') await initialize(e.data);
+    if (e.data.type === 'finish-open'){
+      try{await initialize(e.data);}catch(error){parent.postMessage({type:'finish-error',message:error.message},location.origin);}
+    }
     if (e.data.type === 'finish-leave' && !rendering) $('close').click();
   }),
 );

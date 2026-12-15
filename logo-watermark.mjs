@@ -24,6 +24,16 @@ export async function logoWatermark(file,clearBackground){
   const context=canvas.getContext('2d',{willReadFrequently:true});
   try{context.drawImage(image,0,0,canvas.width,canvas.height);}finally{image.close();}
   const pixels=context.getImageData(0,0,canvas.width,canvas.height);
+  // A pre-made translucent white PNG already carries its own opacity.
+  let peak=0,white=true;
+  for(let i=0;i<pixels.data.length;i+=4){
+    if(!pixels.data[i+3])continue;
+    peak=Math.max(peak,pixels.data[i+3]);
+    if(Math.min(pixels.data[i],pixels.data[i+1],pixels.data[i+2])<245)white=false;
+  }
+  if(white&&peak>0&&peak<255){
+    for(let i=3;i<pixels.data.length;i+=4)pixels.data[i]*=255/peak;
+  }
   const bounds=watermarkPixels(pixels.data,canvas.width,canvas.height,clearBackground);
   canvas.width=bounds.width;canvas.height=bounds.height;
   context.putImageData(pixels,-bounds.left,-bounds.top);

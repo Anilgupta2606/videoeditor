@@ -1,14 +1,14 @@
-import {logoWatermark} from './logo-watermark.mjs';
+import {logoWatermark} from './logo-watermark.mjs?v=brand-preview-2';
 import {shortsTab} from './shorts-tab.mjs';
 import {packStudio,unpackStudio} from './portable.mjs';
 import {faceTab} from './face-tab.mjs';
 import {seconds} from './sequence.mjs';
 import {fontOptions,titleFace} from './title-fonts.mjs';
 import {readTitles,titleLayout} from './titles.mjs';
-import {cutRoom} from './cut-room.mjs';
+import {cutRoom} from './cut-room.mjs?v=brand-preview-2';
 import {restoreEdit,brandSettings,overlaySpans,focusCorrection} from './edit-session.mjs';
 const $=id=>document.getElementById(id);
-let macFonts=[];
+let macFonts=[],brandLogo=null,logoFile=null,logoImage=null;
 for(const role of ['hook','banner'])fontOptions($(role+'Font'),[],true);
 const api='http://127.0.0.1:8937';
 let session='',loaded=false,busy=false,mode='',sourceName='',resultURL='',frameURL='',anchor;
@@ -137,6 +137,7 @@ function settings(){
     for(const suffix of ['Scale','X','Y'])s[key+suffix]=Number($(key+suffix).value);
   }
   s.useDefaultHost=$('useDefaultHost').checked && !$('useDefaultHost').disabled;s.postText=$('postText').value;
+  if(brandLogo)s.brandLogo={...brandLogo};
   s.watermarkOpacity=Number($('watermarkOpacity').value);s.removalEnabled=removalApplied;
   return s;
 }
@@ -146,10 +147,13 @@ async function showFrame(at=Number($('position').value),raw=false,source=false){
   updateTimeline();
   const shared=!raw&&!source&&linked();
   if(shared)await syncTimeline();
-  const frame=shared?await shared.frame(at-settings().trimIn):await (await post(raw?'/raw-frame':source?'/frame':'/layout-frame',{...settings(),...room?.renderFields(),position:at,...(raw?room.rawAt(at):{})})).blob();
+  const frame=shared?await shared.frame(at-settings().trimIn):await (await post(raw?'/raw-frame':source?'/frame':'/layout-frame',{...settings(),...room?.renderFields(),brandLogo:null,position:at,...(raw?room.rawAt(at):{})})).blob();
   $('player').pause();$('player').hidden=true;$('empty').hidden=true;
   if(frameURL)URL.revokeObjectURL(frameURL);frameURL=URL.createObjectURL(frame);
-  $('frame').dataset.view=raw||source?'Source frame':'Edited frame';$('frame').src=frameURL;await $('frame').decode();$('surface').hidden=false;fit();if(shared)paintLogoHandle(shared.logoInfo?.());
+  $('frame').dataset.view=raw||source?'Source frame':'Edited frame';$('frame').src=frameURL;await $('frame').decode();$('surface').hidden=false;fit();if(!raw&&!source){
+    if(!shared&&brandLogo)drawBrandLogo(brandLogo);
+    paintLogoHandle(brandLogo||shared?.logoInfo?.());
+  }
 }
 function fit(){
   const img=$('frame'),monitor=document.querySelector('.monitor');
@@ -162,7 +166,7 @@ for(const panel of document.querySelectorAll('[data-panel]')){
   const b=document.createElement('button');b.textContent=panel.dataset.panel;b.dataset.tool=panel.dataset.panel;
   panel.id='panel-'+panel.dataset.panel;b.setAttribute('aria-controls',panel.id);b.setAttribute('aria-pressed',String(!panel.hidden));b.classList.toggle('active',!panel.hidden);
   b.onclick=()=>{for(const el of document.querySelectorAll('[data-panel]'))el.hidden=el!==panel;for(const el of document.querySelectorAll('nav button')){el.classList.toggle('active',el===b);el.setAttribute('aria-pressed',String(el===b));}
-    if(panel.dataset.panel==='Brand'&&loaded&&!busy&&linked()?.logoInfo?.())act(()=>showFrame());else $('logoHandle').hidden=true;
+    if(panel.dataset.panel==='Brand'&&loaded&&!busy&&(brandLogo||linked()?.logoInfo?.()))act(()=>showFrame());else $('logoHandle').hidden=true;
     if(matchMedia('(max-width:740px)').matches)panel.scrollIntoView({block:'start'});
   };
   document.querySelector('nav').append(b);
@@ -222,6 +226,8 @@ async function backgroundTitles(generation,markdown){
 }
 async function installSource(info,name,file=null,autoTitles=true){
     stopDraft();editedTitleFields.clear();
+    brandLogo=null;logoFile=null;logoImage?.close();logoImage=null;
+    $('logoMessage').textContent='';$('logoProgress').hidden=true;$('logoPercent').textContent='';
     shorts.reset(info);
     if(autoTitles)importStage('Preparing the timeline…');
     $('exportFeedback').hidden=true;faceControls.reset();clearCover();
@@ -601,6 +607,7 @@ $('savePortable').onclick=()=>act(async()=>{
     const blob=await(await post('/finish-host',{defaultHost:true})).blob(),file=new File([blob],'Studio host.png',{type:blob.type});
     files.push(['host',file]);doc.attachments.host={name:file.name,size:file.size,modified:file.lastModified};doc.edit.useDefaultHost=false;
   }
+  if(logoFile)files.push(['logo',logoFile]);
   if(currentMusic)files.push(['music',currentMusic]);
   if(faceControls.getPortrait())files.push(['portrait',faceControls.getPortrait()]);
   const finish=linked()?.portable();
@@ -624,10 +631,12 @@ $('openPortable').onchange=()=>act(async()=>{
 });
 async function ensureFinishing(){
   await syncTimeline();if(linked())return;
-  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=brand-drag-1';
+  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=brand-preview-2';
   const limit=Date.now()+120000;
   while(!linked()){
-    operation?.signal.throwIfAborted();if(Date.now()>limit)throw Error('Finishing timeline did not open.');
+    operation?.signal.throwIfAborted();
+    if(!$('finishFrame').getAttribute('src'))throw Error($('status').textContent);
+    if(Date.now()>limit){finishingKey='';$('finishFrame').removeAttribute('src');throw Error('Finishing timeline did not open.');}
     await new Promise(ok=>setTimeout(ok,100));
   }
 }
@@ -700,14 +709,16 @@ room=cutRoom({ephemeralPost:()=>internalDraft,$,act,post,request,status,settings
   draftMeter:()=>renderEdit('mix-check',settings(),false),
   restoreControls(edit){
     stopDraft();
+    brandLogo=logoFile&&edit.brandLogo?{...edit.brandLogo,aspect:logoImage.width/logoImage.height}:null;brandLogoFields();
     fillControls(restoreEdit({...edit,postText:edit.postText??internalDraft}));focusOverrides=edit.focusOverrides||[];regions={};
     for(const k of ['crop','removal'])if(edit[k])regions[k]=edit[k];
     removalApplied=edit.removalEnabled===true;
   },
-  attachments:()=>({host:currentHost,music:currentMusic}),
+  attachments:()=>({host:currentHost,music:currentMusic,logo:logoFile}),
   async relinkAttachment(role,file){
     if(file)await request('/file?'+new URLSearchParams({role,ext:file.name.split('.').pop().toLowerCase()}),{method:'POST',body:file});
     else await post('/clear',{role});
+    if(role==='logo'){logoFile=file;logoImage?.close();logoImage=file?await createImageBitmap(file):null;assetRevision++;return;}
     $(role).value='';
     if(role==='host'){currentHost=file;$('hostName').textContent=file?.name||'';}else currentMusic=file;
     assetRevision++;
@@ -761,7 +772,7 @@ $('finishDialog').addEventListener('cancel',e=>{e.preventDefault();$('finishFram
 $('phoneReview').onclick=()=>act(async()=>{await ensureFinishing();$('finishDialog').showModal();linked().showPhone();});
 $('finish').onclick=()=>act(async()=>{
   await syncTimeline();$('finishDialog').showModal();
-  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=brand-drag-1';
+  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=brand-preview-2';
 });
 async function syncTimeline(){
   const snapshot=settings();delete snapshot.position;
@@ -815,6 +826,7 @@ async function syncTimeline(){
       const blob=currentHost||await(await post('/finish-host',{defaultHost:true})).blob();
       visual('host','Host',edit.trimIn,end,{file:blob,assetKey:'host:'+assetRevision,shape:'host',gain:0,x:edit.hostSide==='right'?.96:.04,y:.93});
     }
+    if(brandLogo&&logoFile)visual('brandLogo',logoFile.name,edit.trimIn,end,{...brandLogo,file:logoFile,assetKey:'brandLogo:'+assetRevision});
     if(edit.watermark.trim())visual('watermark','Watermark',edit.trimIn,end,{words:edit.watermark,size:4.2,x:.87,y:.93,opacity:edit.watermarkOpacity,stroke:0,shadow:0});
     for(const span of overlaySpans(edit,duration)){
       const sticker=span.label==='Subscribe sticker',badge=span.label==='Closing badge';if(!sticker&&!badge)continue;
@@ -852,14 +864,21 @@ async function storeLogo(record){
     const data=await new Promise((ok,no)=>{
       const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=()=>no(reader.error);reader.readAsDataURL(record.file);
     });
-    localStorage.setItem(backupKey,JSON.stringify({id:record.id,name:record.file.name,placement:record.placement,data}));
+    localStorage.setItem(backupKey,JSON.stringify({id:record.id,name:record.file.name,placement:record.placement,normalized:record.normalized,data}));
   }
   savedLogos.set(record.id,record);
 }
+function showLogoSample(){
+  const sample=$('logoSample'),record=savedLogos.get($('savedLogo').value);
+  if(sample.src)URL.revokeObjectURL(sample.src);
+  sample.hidden=!record;
+  if(record)sample.src=URL.createObjectURL(record.file);
+}
+$('savedLogo').onchange=showLogoSample;
 function logoMenu(selected){
   $('savedLogo').replaceChildren(...[...savedLogos.values()].map(r=>new Option(r.file.name,r.id)));
   if(selected)$('savedLogo').value=selected;
-  $('logoApply').disabled=!savedLogos.size;
+  $('logoApply').disabled=!savedLogos.size;showLogoSample();
 }
 const logosReady=db.then(database=>new Promise((ok,no)=>{
   const req=database.transaction('pictures').objectStore('pictures').getAll(IDBKeyRange.bound('logo:','logo:￿'));
@@ -868,15 +887,15 @@ const logosReady=db.then(database=>new Promise((ok,no)=>{
 })).catch(e=>{$('logoMessage').textContent='Primary logo storage unavailable: '+e.message;}).then(async()=>{
   try{
     for(const key of Object.keys(localStorage).filter(key=>key.startsWith('heart-studio.logo.'))){
-      const {id,name,placement,data}=JSON.parse(localStorage.getItem(key));
+      const {id,name,placement,normalized,data}=JSON.parse(localStorage.getItem(key));
       const bytes=Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0));
-      savedLogos.set(id,{id,placement,file:new File([bytes],name,{type:'image/png'})});
+      savedLogos.set(id,{id,placement,normalized,file:new File([bytes],name,{type:'image/png'})});
     }
     logoMenu();
   }catch(e){$('logoMessage').textContent='Could not read the backup logo library: '+e.message;}
 });
 function brandLogoFields(){
-  const l=linked()?.logoInfo();
+  const l=brandLogo||linked()?.logoInfo?.();
   $('logoPlacement').disabled=!l;
   $('logoActive').textContent=l?'On this edit · '+l.name:'No logo on this edit.';
   if(!l){$('logoHandle').hidden=true;return;}
@@ -885,10 +904,38 @@ function brandLogoFields(){
     $('logo'+suffix).value=percent;$('logo'+suffix+'Value').value=percent+'%';
   }
 }
+function logoProgress(value,message){
+  $('logoProgress').hidden=false;$('logoProgress').value=value;
+  $('logoPercent').textContent=value+'%';$('logoMessage').textContent=message;
+}
+function drawBrandLogo(info){
+  const canvas=$('logoLive'),frame=$('frame');
+  canvas.width=frame.naturalWidth;canvas.height=frame.naturalHeight;
+  const context=canvas.getContext('2d');
+  const scale=info.scale*Math.min(canvas.width/logoImage.width,canvas.height/logoImage.height);
+  const w=logoImage.width*scale,h=logoImage.height*scale;
+  context.globalAlpha=info.opacity;
+  context.drawImage(logoImage,canvas.width*info.x-w/2,canvas.height*info.y-h/2,w,h);
+  canvas.hidden=false;
+}
 async function applyBrandLogo(record){
-  await ensureFinishing();
-  await linked().setLogoWatermark(record.file,record.id,record.placement);
-  sharedFields();await showFrame();
+  logoProgress(40,'Reading saved logo…');
+  if(!record.normalized){
+    const converted=await logoWatermark(record.file,false);
+    record={...record,normalized:true,file:new File([converted],record.file.name,{type:'image/png'})};
+    await storeLogo(record);showLogoSample();
+  }
+  const image=await createImageBitmap(record.file);
+  logoProgress(60,'Adding logo to the video…');
+  try{await request('/file?role=logo&ext=png',{method:'POST',body:record.file});}
+  catch(e){image.close();throw e;}
+  linked()?.removeLogo?.();
+  logoImage?.close();logoImage=image;logoFile=record.file;
+  brandLogo={name:record.file.name,libraryId:record.id,aspect:image.width/image.height,x:.88,y:.9,scale:.16,opacity:.34,...record.placement};
+  assetRevision++;mode='';sharedFields();
+  logoProgress(80,'Rendering the edited frame…');
+  await showFrame();
+  logoProgress(100,'Watermark ready.');
 }
 async function saveSelectedLogo(){
   const original=$('logoFile').files[0];if(!original)return;
@@ -898,12 +945,12 @@ async function saveSelectedLogo(){
   await act(async()=>{
     let saved=false;
     try{
-      message.textContent='Converting and saving '+original.name+'…';
+      logoProgress(5,'Converting '+original.name+'…');
       await logosReady;
       const clear=$('logoClear').checked,id=JSON.stringify([original.name,original.size,original.lastModified,clear]);
       const file=await logoWatermark(original,clear);
-      const record={...savedLogos.get(id),id,file};
-      await storeLogo(record);saved=true;logoMenu(id);$('logoFile').value='';retry.hidden=true;
+      const record={...savedLogos.get(id),id,file,normalized:true};
+      logoProgress(25,'Saving to the logo library…');await storeLogo(record);saved=true;logoMenu(id);$('logoFile').value='';retry.hidden=true;
       message.textContent='Logo saved. Preparing the preview…';
       await applyBrandLogo(record);message.textContent='Logo saved. Drag it on the preview or pull its corner to resize.';
     }catch(e){message.textContent=(saved?'Logo saved. Click Use saved logo to retry the preview. ':'Logo could not be saved. ')+e.message;}
@@ -916,11 +963,11 @@ $('logoApply').onclick=()=>act(async()=>{
   catch(e){$('logoMessage').textContent='Could not apply saved logo: '+e.message;}
 });
 async function commitLogoPlacement(fields){
-  const api=linked(),l=api?.logoInfo();if(!l)return;
-  api.edit(l.id,fields);sharedFields();
+  const api=linked(),l=brandLogo||api?.logoInfo();if(!l)return;
+  if(brandLogo)Object.assign(brandLogo,fields);else api.edit(l.id,fields);sharedFields();
   const record=savedLogos.get(l.libraryId);
   try{
-    if(record){const info=api.logoInfo();await storeLogo({...record,placement:Object.fromEntries(Object.values(logoProps).map(k=>[k,info[k]]))});}
+    if(record){const info=brandLogo||api.logoInfo();await storeLogo({...record,placement:Object.fromEntries(Object.values(logoProps).map(k=>[k,info[k]]))});}
     $('logoMessage').textContent=record?'Placement saved for this logo.':'Placement updated for this edit.';
   }catch(e){$('logoMessage').textContent='Placement applied to this edit, but saving for reuse failed: '+e.message;}
   await showFrame();
@@ -934,7 +981,7 @@ function paintLogoHandle(l){
 $('logoPlace').onclick=()=>act(async()=>{mode='';await showFrame();surface.scrollIntoView({block:'nearest'});});
 $('logoHandle').onpointerdown=e=>{
   if(busy||e.button!==0||!e.isPrimary)return;
-  const api=linked(),l=api?.logoInfo();if(!l)return;
+  const api=linked(),l=brandLogo||api?.logoInfo();if(!l)return;
   e.stopPropagation();e.preventDefault();
   const box=$('logoHandle'),r=surface.getBoundingClientRect(),canvas=$('logoLive'),resize=e.target===$('logoGrip');
   const cx=r.left+l.x*r.width,cy=r.top+l.y*r.height,initial=Math.max(1,Math.hypot(e.clientX-cx,e.clientY-cy));
@@ -945,12 +992,12 @@ $('logoHandle').onpointerdown=e=>{
     const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
     fields=resize?{scale:clamp(l.scale*Math.hypot(ev.clientX-cx,ev.clientY-cy)/initial,.05,4)}:
       {x:clamp(l.x+(ev.clientX-e.clientX)/r.width,0,1),y:clamp(l.y+(ev.clientY-e.clientY)/r.height,0,1)};
-    api.drawLogoPlacement(canvas,l.id,fields);canvas.hidden=false;paintLogoHandle({...l,...fields});
+    if(brandLogo&&!api)drawBrandLogo({...l,...fields});else api.drawLogoPlacement(canvas,brandLogo?api.list().find(row=>row.name===brandLogo.name)?.id:l.id,fields);canvas.hidden=false;paintLogoHandle({...l,...fields});
   };
   function end(ev){
     if(ev.pointerId!==e.pointerId)return;
     window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",end);window.removeEventListener("pointercancel",end);
-    canvas.hidden=true;paintLogoHandle(l);
+    canvas.hidden=true;if(brandLogo&&!api)drawBrandLogo(l);paintLogoHandle(l);
     if(ev.type==='pointerup'&&Object.keys(fields).length)act(()=>commitLogoPlacement(fields));
   }
   window.addEventListener("pointermove",move);window.addEventListener("pointerup",end);window.addEventListener("pointercancel",end);
@@ -961,12 +1008,14 @@ for(const [suffix,key] of Object.entries(logoProps)){
   input.onchange=()=>act(()=>commitLogoPlacement({[key]:Number(input.value)/100}));
 }
 $('logoRemove').onclick=()=>act(async()=>{
-  linked()?.removeLogo();sharedFields();await showFrame();status('Logo removed from this edit. It is still saved in Brand.');
+  if(brandLogo){await post('/clear',{role:'logo'});brandLogo=null;logoFile=null;logoImage?.close();logoImage=null;assetRevision++;}
+  else linked()?.removeLogo();
+  $('logoProgress').hidden=true;$('logoPercent').textContent='';$('logoMessage').textContent='Logo removed from this edit.';sharedFields();await showFrame();status('Logo removed from this edit. It is still saved in Brand.');
 });
 $('sharedSelect').onchange=sharedFields;
 $('loadShared').onclick=()=>act(async()=>{
   await syncTimeline();
-  if(!linked()&&!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=brand-drag-1';
+  if(!linked()&&!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=brand-preview-2';
   if(linked())sharedFields();
 });
 $('applyShared').onclick=()=>act(async()=>{
@@ -978,6 +1027,7 @@ $('applyShared').onclick=()=>act(async()=>{
 });
 window.addEventListener('message',e=>{
   if(e.origin!==location.origin||e.source!==$('finishFrame').contentWindow)return;
+  if(e.data.type==='finish-error'){finishingKey='';linkReady=false;$('finishFrame').removeAttribute('src');status(e.data.message);}
   if(e.data.type==='finish-ready'&&finishingData){e.source.postMessage(finishingData,e.origin);finishingData=null;}
   if(e.data.type==='finish-linked'){linkReady=true;sharedFields();status('Shared timeline ready.');}
   if(e.data.type==='finish-close'){

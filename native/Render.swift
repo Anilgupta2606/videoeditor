@@ -48,6 +48,8 @@ struct Edit: Codable, Equatable {
     var captionFile: String?, instrumentalFile: String?
     var aiFill: Bool?, removalEnabled: Bool?
     var watermarkOpacity: Double?
+    var logo: String?
+    var logoX: Double?, logoY: Double?, logoScale: Double?, logoOpacity: Double?
     var removalStart = 0.0, removalEnd = 0.0
 }
 struct Media {
@@ -315,6 +317,14 @@ enum Renderer {
         }
         if let style=e.subscribeStyle {
             try SubscribeOverlay.append(style:style,layers:e.layers,trim:e.trimIn,total:end-e.trimIn,offset:offset,length:length,width:w,height:h,folder:work,args:&args,graph:&graph,video:&video,next:&next)
+        }
+        if let logo=e.logo, !logo.isEmpty {
+            let width=max(1,Int(Double(w)*(e.logoScale ?? 0.16)))
+            let height=max(1,Int(Double(h)*(e.logoScale ?? 0.16)))
+            args += ["-protocol_whitelist","file,pipe","-i",logo]
+            graph+=";[\(next):v]scale=\(width):\(height):force_original_aspect_ratio=decrease,format=rgba,colorchannelmixer=aa=\(e.logoOpacity ?? 0.34)[mark]"
+            graph+=";"+video+"[mark]overlay=x=W*\(e.logoX ?? 0.88)-w/2:y=H*\(e.logoY ?? 0.90)-h/2:eof_action=repeat[marked]"
+            video="[marked]"; next+=1
         }
         let original = m.audio && !e.mute && (e.music.isEmpty || !e.replaceMusic)
         var originalStream="0:a:0"
