@@ -209,3 +209,9 @@ Leave **Include original video** checked to reopen on another Mac with Studio. I
 4. Choose a proposal and click **Preview shot** to hear and see a source range. Edit **From** and **To** in original-video seconds. Use **Earlier**, **Later**, **Remove**, or **Add source range** to change the sequence. The total must match the requested duration. For example, a 20-second Short could use 12–20 s followed by 75–87 s. Encoded cuts follow the source frame rate.
 5. Click **Open Short in editor**. Studio creates ordinary timeline shots. Use **Picture**, **Titles**, **Sound**, **Face**, **Brand**, **Thumbnail**, or the Finishing timeline, then **Export MP4**. The first time you open a new cut, Studio prepares publishing suggestions from that cut in the background.
 6. Return to **Shorts** to open another proposal, **Duplicate proposal** to try another cut, or **Return to original timeline**. Switching proposals keeps each opened edit during this session. Save each finished edit as a portable project to reopen later. Importing a new source or reloading clears the proposal list.
+
+### Turn a logo into a watermark
+
+Import a clip, then open **Brand → Logo watermark**. Choose a PNG, JPEG, or WebP and click **Convert and add watermark**. Studio preserves transparent areas, trims empty margins and turns the artwork white with subtle shading. For a logo on a flat background, select **Remove solid background** to remove colors matching its top-left corner. A transparent PNG works best.
+
+The mark appears at the lower right at 34% opacity across the current edit. In **Finishing timeline**, select the watermark image to move, resize, rotate, change opacity or delete it. Uploading another logo replaces the image and keeps its placement. Edited preview, MP4 export and portable projects include the layer.

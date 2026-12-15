@@ -1,3 +1,4 @@
+import {logoWatermark} from './logo-watermark.mjs';
 import {shortsTab} from './shorts-tab.mjs';
 import {packStudio,unpackStudio} from './portable.mjs';
 import {faceTab} from './face-tab.mjs';
@@ -833,6 +834,16 @@ function sharedFields(){
   for(const k of ['at','length','x','y','gain','words'])$('shared'+k[0].toUpperCase()+k.slice(1)).value=l[k]??'';
   $('sharedWords').disabled=l.kind!=='text'||!!l.shape;$('sharedGain').disabled=!['video','audio'].includes(l.kind);
 }
+$('logoApply').onclick=()=>act(async()=>{
+  const file=$('logoFile').files[0];
+  if(!file)throw Error('Choose a logo image first.');
+  status('Converting logo to a watermark…');
+  const png=await logoWatermark(file,$('logoClear').checked);
+  await ensureFinishing();
+  await linked().setLogoWatermark(png);
+  sharedFields();await showFrame();$('logoFile').value='';
+  status('Logo watermark added. Open the Finishing timeline to move, resize or remove it.');
+});
 $('sharedSelect').onchange=sharedFields;
 $('loadShared').onclick=()=>act(async()=>{
   await syncTimeline();

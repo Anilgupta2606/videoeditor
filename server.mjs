@@ -29,7 +29,7 @@ const port=8937, local='http://127.0.0.1:'+port;
 const allowed=new Set([local,'https://anilgupta2606.github.io']);
 const assets={'/':'index.html','/index.html':'index.html','/edit-session.mjs':'edit-session.mjs','/app.js':'app.js','/studio.css':'studio.css','/feature-help.css':'feature-help.css','/feature-help.mjs':'feature-help.mjs'};
 for(const ext of ['html','css','mjs'])assets['/finishing.'+ext]='finishing.'+ext;
-for(const name of ['sequence','cut-room','titles','title-fonts','offline-mix','shared-layers','portable','phone-guides','shorts-tab'])assets['/'+name+'.mjs']=name+'.mjs';
+for(const name of ['sequence','cut-room','titles','title-fonts','offline-mix','shared-layers','portable','phone-guides','shorts-tab','logo-watermark'])assets['/'+name+'.mjs']=name+'.mjs';
 for(const name of fs.readdirSync(path.join(root,'fonts')).filter(name=>name.endsWith('.ttf')))assets['/fonts/'+name]='fonts/'+name;
 let fontCatalog;
 for(const name of ['subscribe','thumb','closing-badge'])assets['/artwork/'+name+'.png']='artwork/'+name+'.png';

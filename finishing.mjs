@@ -1165,6 +1165,19 @@ async function exactFrame(at,pictureOnly=false){
 window.studioTimeline={
   showPhone(){if(!$('phonePlatform').value)$('phonePlatform').value='youtube';phoneGuides();$('phoneCheck').click();},
   update:initialize,
+  async setLogoWatermark(file){
+    const existing=layers.find(l=>l.logoWatermark),length=duration();
+    const asset=await ingest(file,false);
+    const layer=await addAsset(asset,0);
+    Object.assign(layer,{logoWatermark:true,length,x:.88,y:.90,scale:.16,opacity:.34});
+    if(existing){
+      for(const key of ['at','length','x','y','scale','rotation','opacity','keys'])layer[key]=existing[key];
+      layers.splice(layers.indexOf(existing),1);
+      const previous=media.get(existing.id);
+      if(previous){URL.revokeObjectURL(previous.url);media.delete(existing.id);}
+    }
+    refresh();
+  },
   portable(){
     const data=snapshot(),ids=new Set(data.layers.map(l=>l.asset).filter(Boolean));
     return {data,files:[...ids].map(id=>{const a=assets.get(id);return ['finish:'+id,new File([a.blob],a.name,{type:a.blob.type})];})};
