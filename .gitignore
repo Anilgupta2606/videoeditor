@@ -1,3 +1,4 @@
 .build/
+/watermarks/
 .DS_Store
 __pycache__/

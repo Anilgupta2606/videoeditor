@@ -1,3 +1,4 @@
+import {listMarks,readMark,saveMark} from './bridge/watermarks.mjs';
 import {checkTarget,planShorts} from './bridge/short-planner.mjs';
 import {filmstrip} from './bridge/filmstrip.mjs';
 import {faceRoute} from './bridge/face.mjs';
@@ -181,6 +182,15 @@ http.createServer(async(req,res)=>{
       dispose(s);return reply(200,{});
     }
     if(s.draftOnly&&!['/english-titles','/suggest'].includes(route))return reply(403,{error:'Unavailable in a title session.'});
+    if(route==='/watermarks'){
+      const name=url.searchParams.get('name');
+      if(req.method==='POST')return reply(200,{name:await saveMark(root,name,req)});
+      if(req.method==='GET'){
+        if(!name)return reply(200,{names:listMarks(root)});
+        const {data,type}=readMark(root,name);
+        res.writeHead(200,{'content-type':type});return res.end(data);
+      }
+    }
     if(req.method==='GET'&&route==='/face-gaps')return reply(200,{missing:s.faceGaps||[]});
     if(req.method==='GET'&&route==='/project-media'){
       const asset=s.library?.get(url.searchParams.get('asset'));

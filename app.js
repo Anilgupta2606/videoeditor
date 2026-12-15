@@ -36,6 +36,7 @@ function showTracks(){
   const edit=settings(),names={'Hook':'hook','Banner':'banner','Watermark':'watermark','Host':'host','Subscribe sticker':'sticker','Closing badge':'badge','Watermark removal':'removal'};
   const spans=overlaySpans(edit,duration),end=edit.trimOut||duration;
   if(currentHost||edit.useDefaultHost)spans.push({label:'Host',start:edit.trimIn,end});
+  if(edit.brandLogo)spans.push({label:'Image watermark',start:edit.trimIn,end});
   if(edit.watermark.trim())spans.push({label:'Watermark',start:edit.trimIn,end});
   for(const span of spans){
     const layer=names[span.label],custom=room?.resolvedLayers()[layer];
@@ -44,6 +45,16 @@ function showTracks(){
     const row=document.createElement('button'),bar=document.createElement('i');
     row.className='overlay-row';row.textContent=span.label+' · '+timecode(span.start)+' – '+timecode(span.end);
     bar.style.setProperty('--from',100*span.start/duration+'%');bar.style.setProperty('--to',100*(1-span.end/duration)+'%');
+    if(span.label==='Image watermark'){
+      const label=document.createElement('span'),thumb=document.createElement('canvas');
+      thumb.width=thumb.height=32;
+      const factor=32/Math.max(logoImage.width,logoImage.height);
+      const w=logoImage.width*factor,h=logoImage.height*factor;
+      thumb.getContext('2d').drawImage(logoImage,(32-w)/2,(32-h)/2,w,h);
+      label.append(thumb,row.textContent);row.replaceChildren(label,bar);row.title=edit.brandLogo.name;
+      row.onclick=()=>{document.querySelector('nav [data-tool="Brand"]').click();$('logoPlacement').scrollIntoView({block:'nearest'});};
+      list.append(row);continue;
+    }
     row.append(bar);row.onclick=()=>act(async()=>{
       $('position').value=span.start;updateTimeline();
       await renderEdit('preview',{...settings(),position:span.start});
@@ -166,6 +177,7 @@ for(const panel of document.querySelectorAll('[data-panel]')){
   const b=document.createElement('button');b.textContent=panel.dataset.panel;b.dataset.tool=panel.dataset.panel;
   panel.id='panel-'+panel.dataset.panel;b.setAttribute('aria-controls',panel.id);b.setAttribute('aria-pressed',String(!panel.hidden));b.classList.toggle('active',!panel.hidden);
   b.onclick=()=>{for(const el of document.querySelectorAll('[data-panel]'))el.hidden=el!==panel;for(const el of document.querySelectorAll('nav button')){el.classList.toggle('active',el===b);el.setAttribute('aria-pressed',String(el===b));}
+    if(panel.dataset.panel==='Brand'&&session)void logosReady.then(refreshLogos).catch(e=>{$('logoMessage').textContent=e.message;});
     if(panel.dataset.panel==='Brand'&&loaded&&!busy&&(brandLogo||linked()?.logoInfo?.()))act(()=>showFrame());else $('logoHandle').hidden=true;
     if(matchMedia('(max-width:740px)').matches)panel.scrollIntoView({block:'start'});
   };
@@ -850,50 +862,82 @@ function sharedFields(){
 }
 const logoProps={X:'x',Y:'y',Scale:'scale',Opacity:'opacity'};
 const savedLogos=new Map();
-async function storeLogo(record){
-  const backupKey='heart-studio.logo.'+record.id;
-  try{
-    const database=await db;
-    await new Promise((ok,no)=>{
-      const tx=database.transaction('pictures','readwrite');
-      tx.objectStore('pictures').put(record,'logo:'+record.id);
-      tx.oncomplete=ok;tx.onabort=()=>no(tx.error);
-    });
-    try{localStorage.removeItem(backupKey);}catch{}
-  }catch{
-    const data=await new Promise((ok,no)=>{
-      const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=()=>no(reader.error);reader.readAsDataURL(record.file);
-    });
-    localStorage.setItem(backupKey,JSON.stringify({id:record.id,name:record.file.name,placement:record.placement,normalized:record.normalized,data}));
-  }
-  savedLogos.set(record.id,record);
+function rememberPlacement(record){
+  if(record.placement)localStorage.setItem('studio.mark.position:'+record.id,JSON.stringify(record.placement));
 }
-function showLogoSample(){
-  const sample=$('logoSample'),record=savedLogos.get($('savedLogo').value);
+async function saveToFolder(file,placement){
+  const response=await request('/watermarks?'+new URLSearchParams({name:file.name}),{method:'POST',body:file});
+  const {name}=await response.json();
+  const record={id:name,file:new File([file],name,{type:'image/png'}),normalized:true,placement};
+  savedLogos.set(name,record);
+  if(placement)rememberPlacement(record);
+  return record;
+}
+async function folderRecord(id){
+  const record=savedLogos.get(id);
+  if(!record||record.file)return record;
+  const source=await (await request('/watermarks?'+new URLSearchParams({name:id}))).blob();
+  const file=await logoWatermark(new File([source],id,{type:source.type}),false);
+  record.file=new File([file],id.replace(/\.[^.]+$/,'.png'),{type:'image/png'});
+  return record;
+}
+async function showLogoSample(){
+  const sample=$('logoSample'),id=$('savedLogo').value;
+  sample.hidden=true;
   if(sample.src)URL.revokeObjectURL(sample.src);
-  sample.hidden=!record;
-  if(record)sample.src=URL.createObjectURL(record.file);
+  if(!id)return;
+  try{
+    const record=await folderRecord(id);
+    if($('savedLogo').value!==id)return;
+    sample.src=URL.createObjectURL(record.file);sample.hidden=false;
+  }catch(e){$('logoMessage').textContent=e.message;}
 }
 $('savedLogo').onchange=showLogoSample;
 function logoMenu(selected){
-  $('savedLogo').replaceChildren(...[...savedLogos.values()].map(r=>new Option(r.file.name,r.id)));
-  if(selected)$('savedLogo').value=selected;
-  $('logoApply').disabled=!savedLogos.size;showLogoSample();
+  const menu=$('savedLogo');
+  menu.replaceChildren(...[...savedLogos.keys()].map(name=>new Option(name,name)));
+  if(savedLogos.has(selected))menu.value=selected;
+  $('logoApply').disabled=!savedLogos.size;void showLogoSample();
 }
-const logosReady=db.then(database=>new Promise((ok,no)=>{
-  const req=database.transaction('pictures').objectStore('pictures').getAll(IDBKeyRange.bound('logo:','logo:￿'));
-  req.onsuccess=()=>{for(const record of req.result)savedLogos.set(record.id,record);logoMenu();ok();};
-  req.onerror=()=>no(req.error);
-})).catch(e=>{$('logoMessage').textContent='Primary logo storage unavailable: '+e.message;}).then(async()=>{
+async function refreshLogos(){
+  const selected=$('savedLogo').value;
+  const {names}=await (await request('/watermarks')).json();
+  savedLogos.clear();
+  for(const id of names){
+    let placement;
+    try{placement=JSON.parse(localStorage.getItem('studio.mark.position:'+id)||'null');}catch{}
+    savedLogos.set(id,{id,placement});
+  }
+  logoMenu(selected);
+}
+async function migrateLogos(){
+  const legacy=new Map();
+  try{
+    const database=await db;
+    const records=await new Promise((ok,no)=>{
+      const req=database.transaction('pictures').objectStore('pictures').getAll(IDBKeyRange.bound('logo:','logo:￿'));
+      req.onsuccess=()=>ok(req.result);req.onerror=()=>no(req.error);
+    });
+    for(const record of records)legacy.set(record.id,record);
+  }catch{}
   try{
     for(const key of Object.keys(localStorage).filter(key=>key.startsWith('heart-studio.logo.'))){
-      const {id,name,placement,normalized,data}=JSON.parse(localStorage.getItem(key));
+      const {id,name,placement,data}=JSON.parse(localStorage.getItem(key));
       const bytes=Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0));
-      savedLogos.set(id,{id,placement,normalized,file:new File([bytes],name,{type:'image/png'})});
+      legacy.set(id,{id,placement,file:new File([bytes],name,{type:'image/png'})});
     }
-    logoMenu();
-  }catch(e){$('logoMessage').textContent='Could not read the backup logo library: '+e.message;}
-});
+  }catch{}
+  for(const record of legacy.values()){
+    const key='studio.mark.migrated:'+record.id;
+    if(localStorage.getItem(key))continue;
+    const file=await logoWatermark(record.file,false);
+    const stored=await saveToFolder(new File([file],record.file.name,{type:'image/png'}),record.placement);
+    localStorage.setItem(key,stored.id);
+  }
+}
+const logosReady=session?migrateLogos().catch(e=>{$('logoMessage').textContent='Logo migration failed. '+e.message;})
+  .then(refreshLogos).catch(e=>{$('logoMessage').textContent=e.message;}):Promise.resolve();
+$('refreshLogos').onclick=()=>act(async()=>{await logosReady;await refreshLogos();$('logoMessage').textContent=savedLogos.size+' saved logos in the watermarks folder.';});
 function brandLogoFields(){
   const l=brandLogo||linked()?.logoInfo?.();
   $('logoPlacement').disabled=!l;
@@ -903,6 +947,9 @@ function brandLogoFields(){
     const percent=Math.round(l[key]*100);
     $('logo'+suffix).value=percent;$('logo'+suffix+'Value').value=percent+'%';
   }
+}
+function clearLogoProgress(){
+  $('logoProgress').hidden=true;$('logoPercent').textContent='';
 }
 function logoProgress(value,message){
   $('logoProgress').hidden=false;$('logoProgress').value=value;
@@ -920,11 +967,6 @@ function drawBrandLogo(info){
 }
 async function applyBrandLogo(record){
   logoProgress(40,'Reading saved logo…');
-  if(!record.normalized){
-    const converted=await logoWatermark(record.file,false);
-    record={...record,normalized:true,file:new File([converted],record.file.name,{type:'image/png'})};
-    await storeLogo(record);showLogoSample();
-  }
   const image=await createImageBitmap(record.file);
   logoProgress(60,'Adding logo to the video…');
   try{await request('/file?role=logo&ext=png',{method:'POST',body:record.file});}
@@ -935,7 +977,7 @@ async function applyBrandLogo(record){
   assetRevision++;mode='';sharedFields();
   logoProgress(80,'Rendering the edited frame…');
   await showFrame();
-  logoProgress(100,'Watermark ready.');
+  clearLogoProgress();
 }
 async function saveSelectedLogo(){
   const original=$('logoFile').files[0];if(!original)return;
@@ -947,27 +989,27 @@ async function saveSelectedLogo(){
     try{
       logoProgress(5,'Converting '+original.name+'…');
       await logosReady;
-      const clear=$('logoClear').checked,id=JSON.stringify([original.name,original.size,original.lastModified,clear]);
-      const file=await logoWatermark(original,clear);
-      const record={...savedLogos.get(id),id,file,normalized:true};
-      logoProgress(25,'Saving to the logo library…');await storeLogo(record);saved=true;logoMenu(id);$('logoFile').value='';retry.hidden=true;
+      const file=await logoWatermark(original,$('logoClear').checked);
+      logoProgress(25,'Saving to the watermarks folder…');
+      const record=await saveToFolder(file);
+      try{record.placement=JSON.parse(localStorage.getItem('studio.mark.position:'+record.id)||'null');}catch{}
+      saved=true;logoMenu(record.id);$('logoFile').value='';retry.hidden=true;
       message.textContent='Logo saved. Preparing the preview…';
       await applyBrandLogo(record);message.textContent='Logo saved. Drag it on the preview or pull its corner to resize.';
-    }catch(e){message.textContent=(saved?'Logo saved. Click Use saved logo to retry the preview. ':'Logo could not be saved. ')+e.message;}
+    }catch(e){clearLogoProgress();message.textContent=(saved?'Logo saved. Click Use saved logo to retry the preview. ':'Logo could not be saved. ')+e.message;}
   });
 }
 $('logoFile').onchange=saveSelectedLogo;$('logoRetry').onclick=saveSelectedLogo;
 $('logoApply').onclick=()=>act(async()=>{
-  const record=savedLogos.get($('savedLogo').value);if(!record)return;
-  try{await applyBrandLogo(record);$('logoMessage').textContent='Saved logo added to this edit.';}
-  catch(e){$('logoMessage').textContent='Could not apply saved logo: '+e.message;}
+  try{const record=await folderRecord($('savedLogo').value);if(!record)return;await applyBrandLogo(record);$('logoMessage').textContent='Saved logo added to this edit.';}
+  catch(e){clearLogoProgress();$('logoMessage').textContent='Could not apply saved logo: '+e.message;}
 });
 async function commitLogoPlacement(fields){
   const api=linked(),l=brandLogo||api?.logoInfo();if(!l)return;
   if(brandLogo)Object.assign(brandLogo,fields);else api.edit(l.id,fields);sharedFields();
   const record=savedLogos.get(l.libraryId);
   try{
-    if(record){const info=brandLogo||api.logoInfo();await storeLogo({...record,placement:Object.fromEntries(Object.values(logoProps).map(k=>[k,info[k]]))});}
+    if(record){const info=brandLogo||api.logoInfo();record.placement=Object.fromEntries(Object.values(logoProps).map(k=>[k,info[k]]));rememberPlacement(record);}
     $('logoMessage').textContent=record?'Placement saved for this logo.':'Placement updated for this edit.';
   }catch(e){$('logoMessage').textContent='Placement applied to this edit, but saving for reuse failed: '+e.message;}
   await showFrame();
