@@ -1,3 +1,4 @@
+import {script} from './bridge/script.mjs';
 import {listMarks,readMark,saveMark} from './bridge/watermarks.mjs';
 import {checkTarget,planShorts} from './bridge/short-planner.mjs';
 import {filmstrip} from './bridge/filmstrip.mjs';
@@ -33,7 +34,7 @@ try{mobile=JSON.parse(fs.readFileSync(path.join(root,'.build/mobile.json'),'utf8
 catch(e){if(e.code!=='ENOENT')console.warn('Mobile configuration unavailable.');}
 const assets={'/':'index.html','/index.html':'index.html','/edit-session.mjs':'edit-session.mjs','/app.js':'app.js','/studio.css':'studio.css','/feature-help.css':'feature-help.css','/feature-help.mjs':'feature-help.mjs'};
 for(const ext of ['html','css','mjs'])assets['/finishing.'+ext]='finishing.'+ext;
-for(const name of ['sequence','cut-room','titles','title-fonts','offline-mix','shared-layers','portable','phone-guides','shorts-tab','logo-watermark'])assets['/'+name+'.mjs']=name+'.mjs';
+for(const name of ['script-tab','sequence','cut-room','titles','title-fonts','offline-mix','shared-layers','portable','phone-guides','shorts-tab','logo-watermark'])assets['/'+name+'.mjs']=name+'.mjs';
 for(const name of fs.readdirSync(path.join(root,'fonts')).filter(name=>name.endsWith('.ttf')))assets['/fonts/'+name]='fonts/'+name;
 let fontCatalog;
 for(const name of ['subscribe','thumb','closing-badge'])assets['/artwork/'+name+'.png']='artwork/'+name+'.png';
@@ -297,6 +298,7 @@ http.createServer(async(req,res)=>{
         }catch(e){fs.rmSync(dest,{force:true});throw e;}
       }
       const opts=await json(req);s.abort.signal.throwIfAborted();
+      if(route==='/script')return reply(200,await script(opts,AbortSignal.any([s.abort.signal,AbortSignal.timeout(210000)])));
       if(['/face-find','/face-scan','/face-preview','/face-apply','/face-generate'].includes(route)){
         const draw=async(...args)=>(await import(heartModule('sdapi.mjs'))).draw(...args);
         return await faceRoute(route,s,opts,{root,res,reply,draw});

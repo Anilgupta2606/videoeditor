@@ -147,3 +147,13 @@ nav [data-tool=Shorts]::before{content:"✂"}
   #finishDialog{height:96dvh!important}
   #surface,#screen{touch-action:none}
 }
+
+nav [data-tool=Script]::before{content:"✎"}
+#scriptControls,#storyOrder,#sceneCards,#presenterCrop,#evidenceList{display:grid;gap:10px;min-width:0}
+#scriptControls{border:0;padding:0;margin:0}
+#scriptControls p,#storyStatus,#evidenceList{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+#sceneCards article,#storyOrder>div{background:var(--raised);border:1px solid var(--edge);border-radius:10px;padding:10px;min-width:0;overflow-wrap:anywhere}
+#sceneCards textarea{width:100%;min-height:90px;resize:vertical}
+#sceneCards pre{white-space:pre-wrap;font:inherit;color:var(--lav)}
+#refMovie,#refStill{width:100%;max-height:52vh;object-fit:contain}
+#refStill{max-height:none;touch-action:none;cursor:crosshair}

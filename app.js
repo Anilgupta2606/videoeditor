@@ -1,11 +1,12 @@
 import {logoWatermark} from './logo-watermark.mjs?v=brand-preview-2';
+import {scriptTab} from './script-tab.mjs';
 import {shortsTab} from './shorts-tab.mjs';
 import {packStudio,unpackStudio} from './portable.mjs';
 import {faceTab} from './face-tab.mjs';
 import {seconds} from './sequence.mjs';
 import {fontOptions,titleFace} from './title-fonts.mjs';
 import {readTitles,titleLayout} from './titles.mjs';
-import {cutRoom} from './cut-room.mjs?v=brand-preview-2';
+import {cutRoom} from './cut-room.mjs?v=script18';
 import {restoreEdit,brandSettings,overlaySpans,focusCorrection,titleSequence} from './edit-session.mjs?v=mobile17';
 const $=id=>document.getElementById(id);
 let macFonts=[],brandLogo=null,logoFile=null,logoImage=null;
@@ -171,6 +172,7 @@ function lock(value){
   $('cancel').textContent='Cancel';$('cancel').disabled=false;busy=value;document.body.classList.toggle('busy',busy);$('cancel').hidden=!value;
   for(const id of ['controls','phoneReview','export','preview','position','compare','timelineCrop','timelineClearCrop','shotCrop','clearShotCrop']) $(id).disabled=busy || !loaded;
   if(!busy && loaded){updateTimeline();room?.record();}
+  $('scriptControls').disabled=busy||!session;
   $('shortControls').disabled=busy||!session;
   $('openPortable').disabled=busy||!session;
   $('source').disabled=busy || !session;$('importLink').disabled=busy || !session;
@@ -869,6 +871,18 @@ const shorts=shortsTab({$,act,post,status,room,
       sharedFields();}
   }
 });
+scriptTab({$,act,post,saveFile,async assemble(files,progress){
+  if(loaded&&!confirm('Replace the current timeline with these parts? Save any edits first.'))return;
+  const first=files[0];
+  progress('Importing part 1…');
+  const info=await (await request('/file?role=source&ext='+encodeURIComponent(first.name.split('.').pop().toLowerCase()),{method:'POST',body:first})).json();
+  await installSource(info,first.name,first,false);
+  await room.appendParts(files.slice(1),progress);
+  document.querySelector('nav [data-tool="Sequence"]').click();
+  const message=files.length+' parts joined · '+duration.toFixed(1)+' seconds. Trim or reorder shots in Sequence.';
+  status(message);
+  return message;
+}});
 const faceControls=faceTab({$,act,post,request,room,status});
 lock(false);
 const privateStudio=api===location.origin && location.protocol==='https:';

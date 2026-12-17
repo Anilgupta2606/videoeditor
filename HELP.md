@@ -237,3 +237,11 @@ Open **Titles** and use **Add hook** or **Add banner** for up to 12 of each. Eac
 Leave **Switch at (s)** blank to divide the time evenly. To choose an exact switch, enter its time on the edit timeline. For example, set the hook duration to 4 seconds and add a second hook at 2 seconds. Add a second banner at 10 seconds to switch from the first banner at 10 seconds. Blank text is skipped.
 
 Choose **Slide left**, **Rise** or **Cut**. Click **Preview next switch** to play the next change within a group. Save the project to keep the text and timing.
+
+## Script — turn a topic into an AI Short
+
+1. Open **Script** before importing a video. Enter a public topic and choose **30–60 seconds**. The default is 45. Select **AI commentator** for a talking presenter in a small lower-left overlay. Describe the face, clothes and voice once.
+2. Tap **Research and write with HEART**. HEART searches indexed public Instagram Reels, YouTube Shorts and web articles. It tries recent results first. Check the dates, links, excerpts and source numbers. A search excerpt is not a watched clip. Missing platforms, unknown dates and older background articles are possible. Verify factual claims before publishing.
+3. Edit narration and camera directions. Each part has a word budget for natural pacing. Copy its prompt into your video generator or download the full Markdown script. The commentator is part of the prompt. Studio does not burn a second presenter into the footage.
+4. Use **Add video parts** to pick the first generated clip. With the commentator enabled, pause on a clear frame, tap **Capture current frame**, drag around the face and shoulders and tap **Save crop as PNG**. Attach this picture when generating each later part. Use a browser-playable MP4 for frame capture.
+5. Add the other files, check **Earlier** and **Later**, then **Join parts in edit timeline**. Save your existing project first. Studio joins the actual clips in order, preserving audio and separate editable shots. If the generator made a part too long, trim it in **Sequence**. Preview and export as usual. Download your script before closing the tab.

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Edit local videos, preview Shorts and prepare YouTube publishing details on your Mac."><link rel="icon" href="./artwork/studio-logo.svg" type="image/svg+xml"><title>HEART Studio</title><link rel="stylesheet" href="./studio.css?v=mobile17"><link rel="stylesheet" href="./feature-help.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Edit local videos, preview Shorts and prepare YouTube publishing details on your Mac."><link rel="icon" href="./artwork/studio-logo.svg" type="image/svg+xml"><title>HEART Studio</title><link rel="stylesheet" href="./studio.css?v=script18"><link rel="stylesheet" href="./feature-help.css"></head>
 <body><header>
   <strong class="wordmark"><img class="studio-logo" src="./artwork/studio-logo.svg" alt="">HEART <span>Studio</span></strong>
   <div class="actions"><button id="phoneReview" disabled>Phone preview</button><button id="finish">Finishing timeline</button><button id="undoEdit" disabled>Undo</button><button id="redoEdit" disabled>Redo</button><a href="http://127.0.0.1:8899/" target="_blank" rel="noopener">HEART AI ↗</a><button id="cancel" hidden>Cancel</button><button id="export" class="primary" disabled>Export MP4 ↑</button></div>
@@ -27,7 +27,37 @@
 <div id="overlayTracks" aria-label="Overlay timing"></div><div class="timeline-footer"><span id="duration">0:00.0</span><button id="compare" disabled>Compare at playhead</button><button id="preview" disabled>▷ Play edited preview</button></div></div>
 <div id="exportFeedback" hidden><span id="exportStage" role="status"></span><progress id="exportBar" max="1" aria-labelledby="exportStage"></progress></div>
 <div class="messages"><p role="status" id="status">Connecting to your Mac…</p><a id="localEditor" href="http://127.0.0.1:8937/" hidden>Open Studio directly on this Mac</a><a id="downloadBundle" hidden download>Download video + post.md (ZIP)</a> <a id="download" hidden download="HEART Studio.mp4">Download edited MP4</a></div>
-</section><aside><div class="inspector-label">Inspector</div><section data-panel="Shorts" hidden><h2>Long video to Shorts</h2><fieldset id="shortControls" disabled>
+</section><aside><div class="inspector-label">Inspector</div><section data-panel="Script" hidden>
+<h2>Topic to Short</h2>
+<fieldset id="scriptControls" disabled>
+<label>Public topic<input id="storyTopic" maxlength="180" placeholder="Why Blood Falls runs red"></label>
+<label>Length in seconds<input id="storySeconds" type="number" min="30" max="60" value="45"></label>
+<label><input type="checkbox" id="presenter"> AI commentator in a small corner</label>
+<label id="presenterOptions" hidden>Consistent appearance and voice<input id="presenterLook" maxlength="240" value="Adult presenter in a navy shirt, warm, curious voice"></label>
+<button id="writeStory" class="primary">Research and write with HEART</button>
+<p>Search public Reels, Shorts and web pages. Only the topic goes to search. Your clips stay out of the writer.</p>
+<div id="storyOutput" hidden>
+<details><summary>Research sources</summary><div id="evidenceList"></div></details>
+<div id="sceneCards"></div>
+<button id="saveStory">Download script and prompts</button>
+</div>
+<h3>Assemble generated clips</h3>
+<p>Choose your first part here to extract a face reference. Add later parts as they are ready.</p>
+<label class="button">Add video parts<input id="storyFiles" type="file" multiple accept="video/*,.mkv"></label>
+<div id="storyOrder"></div>
+<div id="presenterCrop" hidden>
+<h3>Commentator reference</h3>
+<p>Pause on a clear face in part 1. Drag a box over the person on the still below.</p>
+<video id="refMovie" playsinline controls preload="auto"></video>
+<button id="freezeRef">Capture current frame</button>
+<canvas id="refStill" hidden></canvas>
+<button id="saveRef" disabled>Save crop as PNG</button>
+<p>Attach this PNG to the next prompt in your video generator.</p>
+</div>
+<button id="joinStory" disabled>Join parts in edit timeline</button>
+</fieldset><p id="storyStatus" role="status"></p>
+</section>
+<section data-panel="Shorts" hidden><h2>Long video to Shorts</h2><fieldset id="shortControls" disabled>
 <label>Public YouTube or Instagram link<input id="shortLink" type="url" placeholder="Leave empty to use the imported video"></label>
 <div class="pair"><label>Seconds per Short<input id="shortSeconds" type="number" min="1" max="180" step=".001" value="30"></label><label>Suggestions<select id="shortCount"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label></div>
 <label>Selection<select id="shortMode"><option value="continuous">One continuous passage</option><option value="highlights">Combine highlights</option></select></label>
@@ -87,4 +117,4 @@
 <button id="thumbnail">Capture at playhead</button><figure id="coverStill" hidden><img id="coverImage" alt="Captured thumbnail"><figcaption id="coverDetails"></figcaption></figure>
 <button id="downloadCover" disabled>Download JPEG</button></section>
 <section data-panel="YouTube" hidden><h2>Shorts publishing</h2><label>Open accompanying post.md<input id="postFile" type="file" accept=".md,text/markdown"></label><p id="postOrigin"></p><button id="short">Make a 9:16 Short</button><label>Channel reference<select id="profile"><option value="">Footage only</option><option value="anime">Anime</option><option value="mystery">Mystery</option></select></label><p id="channelInfo"></p><button id="postDraft">Draft title, description &amp; tags</button><textarea id="postText" rows="8" aria-label="Editable publishing draft"></textarea><button id="copyPost">Copy all post details</button><button id="savePost">Save post.md</button><button id="review">Review last export with HEART AI</button><p id="feedback"></p></section>
-</fieldset></aside></main><dialog id="finishDialog" style="padding:0;width:98vw;max-width:98vw;height:96vh;background:#17141b"><iframe title="Finishing timeline" style="width:100%;height:100%;border:0" allow="microphone" id="finishFrame"></iframe></dialog><noscript>Enable JavaScript to edit video.</noscript><script type="module" src="./app.js?v=mobile17"></script><script type="module" src="./feature-help.mjs"></script></body></html>
+</fieldset></aside></main><dialog id="finishDialog" style="padding:0;width:98vw;max-width:98vw;height:96vh;background:#17141b"><iframe title="Finishing timeline" style="width:100%;height:100%;border:0" allow="microphone" id="finishFrame"></iframe></dialog><noscript>Enable JavaScript to edit video.</noscript><script type="module" src="./app.js?v=script18"></script><script type="module" src="./feature-help.mjs"></script></body></html>

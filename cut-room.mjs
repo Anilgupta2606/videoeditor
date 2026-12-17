@@ -357,5 +357,22 @@ export function cutRoom({ephemeralPost,$,act,post,request,status,settings,seek,s
     }
     await restore(doc);
   }
-  return {restoreMedia,selectedOffset:()=>offset(selected),seek,resolvedLayers,applyFaceCover,selectedShot:shot,selectedFrame,cropShot,legacy,rawAt,begin,record,restore,snapshot,coldOpen,renderFields,range,showLayer,project:()=>project};
+  async function appendParts(files,progress){
+    const shots=structuredClone(project.shots),added=[];
+    try{
+      for(const file of files){
+        progress('Importing part '+(added.length+2)+' of '+(files.length+1)+'…');
+        const id='clip-'+crypto.randomUUID(),info=await upload(id,file);
+        const media={name:file.name,duration:info.duration,ref:fileRef(file)};
+        known.set(id,media);project.media[id]=media;added.push(id);
+        shots.push(newShot(id,0,info.duration));
+      }
+      progress('Joining shots and matching audio…');
+      await changeShots(shots,0);
+    }catch(error){
+      if(project.shots!==shots)for(const id of added){known.delete(id);delete project.media[id];}
+      throw error;
+    }
+  }
+  return {appendParts,restoreMedia,selectedOffset:()=>offset(selected),seek,resolvedLayers,applyFaceCover,selectedShot:shot,selectedFrame,cropShot,legacy,rawAt,begin,record,restore,snapshot,coldOpen,renderFields,range,showLayer,project:()=>project};
 }
