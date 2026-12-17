@@ -1,5 +1,5 @@
 import {logoWatermark} from './logo-watermark.mjs?v=brand-preview-2';
-import {scriptTab} from './script-tab.mjs?v=script10s';
+import {scriptTab} from './script-tab.mjs?v=clipformat1';
 import {shortsTab} from './shorts-tab.mjs';
 import {packStudio,unpackStudio} from './portable.mjs';
 import {faceTab} from './face-tab.mjs';

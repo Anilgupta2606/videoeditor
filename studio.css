@@ -157,3 +157,7 @@ nav [data-tool=Script]::before{content:"✎"}
 #sceneCards pre{white-space:pre-wrap;font:inherit;color:var(--lav)}
 #refMovie,#refStill{width:100%;max-height:52vh;object-fit:contain}
 #refStill{max-height:none;touch-action:none;cursor:crosshair}
+#sceneCards article{display:grid;gap:10px}
+#sceneCards h3{margin:0;color:var(--lav)}
+#sceneCards em,#sceneCards p{color:var(--text);font-size:14px;line-height:1.55}
+#sceneCards small{color:var(--muted)}

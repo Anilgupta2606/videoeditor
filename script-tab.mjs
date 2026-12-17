@@ -1,9 +1,21 @@
-export function promptFor(part,index,presenter,look){
+const stamp=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
+function clipText(part,index,presenter,look,layout){
+  const camera=layout==='split'?'Split screen with footage above and commentator below.':'Small bottom-right corner camera, 18% of frame width.';
   const direction=presenter
-    ? 'Overlay a small talking commentator in the lower left, 18% of frame width. '+look+'. Match the same face, clothes and voice throughout. '+(index?'Match the attached part 1 portrait. ':'')+'Lip-sync exactly.'
-    : 'Off-screen voiceover only. No presenter overlay.';
-  const speech=index===0?'Opening hook (0–3s): “'+part.hook+'”\nContinue (3–10s): “'+part.voice+'”':'Spoken line: “'+part.voice+'”';
-  return 'Vertical 9:16, '+(part.end-part.start)+' seconds, no titles or watermarks. '+part.visual+'\n'+direction+'\n'+speech;
+    ? camera+' AI commentator: '+look.trim().replace(/[.]+$/,'')+'. '+part.reaction+' '+(index?'Match the attached clip 1 portrait, outfit and voice. ':'')+'Lip-sync the line.'
+    : 'Off-screen voiceover only.';
+  const speech=[index===0&&part.hook,part.voice,part.cta].filter(Boolean).map(s=>s.trim().replace(/^["“]|["”]$/g,'')).join(' ');
+  return {
+    title:'Clip '+(index+1)+': '+part.beat+' ('+stamp(part.start)+' – '+stamp(part.end)+')',
+    layout:'9:16 vertical, 10 seconds. '+direction+' '+part.visual+' No added titles or watermarks.',
+    speaker:'['+(presenter?'AI COMMENTATOR':'VOICEOVER')+' – '+part.tone+']',
+    speech:'“'+speech+'”'
+  };
+}
+
+export function promptFor(...args){
+  const c=clipText(...args);
+  return '### **'+c.title+'**\n\n**[ON-SCREEN LAYOUT]** *('+c.layout+')*\n\n**'+c.speaker+'** '+c.speech;
 }
 
 export function scriptTab({$,act,post,saveFile,assemble}){
@@ -12,21 +24,26 @@ export function scriptTab({$,act,post,saveFile,assemble}){
   const node=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
   let draft,first,url,start,box;
   const image=document.createElement('canvas');
-  const prompt=(part,i)=>promptFor(part,i,presenter.checked,$('presenterLook').value);
+  const options=()=>[presenter.checked,$('presenterLook').value,$('presenterLayout').value];
+  const prompt=(part,i)=>promptFor(part,i,...options());
   function update(){
     $('presenterOptions').hidden=!presenter.checked;
     $('presenterCrop').hidden=!presenter.checked||!files.length;
     draft?.parts.forEach((part,i)=>{
-      const card=$('sceneCards').children[i],words=part.voice.trim().split(/\s+/).filter(Boolean).length;
+      const card=$('sceneCards').children[i],budget=part.cta?23:part.words,words=[part.voice,part.cta].filter(Boolean).join(' ').trim().split(/\s+/).filter(Boolean).length;
       if(i===0){
         const count=part.hook.trim().split(/\s+/).filter(Boolean).length;
         card.querySelector('.hookBudget').textContent=count+' / 7 words'+(count>7?' · Shorten for 3 seconds':'');
       }
-      card.querySelector('.voiceBudget').textContent=words+' / '+part.words+' words'+(words>part.words?' · Shorten for natural speech':'');
-      card.querySelector('pre').textContent=prompt(part,i);
+      card.querySelector('.voiceBudget').textContent=words+' / '+budget+' words'+(words>budget?' · Shorten for natural speech':'');
+      const c=clipText(part,i,...options());
+      card.querySelector('h3').textContent=c.title;
+      card.querySelector('em').textContent='('+c.layout+')';
+      card.querySelector('p').replaceChildren(node('strong',c.speaker),' '+c.speech);
+      card.querySelector('[data-field="reaction"]').hidden=!presenter.checked;
     });
   }
-  presenter.onchange=$('presenterLook').oninput=update;
+  $('presenterLayout').onchange=presenter.onchange=$('presenterLook').oninput=update;
   function render(){
     $('storyOutput').hidden=false;
     $('evidenceList').replaceChildren();$('sceneCards').replaceChildren();
@@ -36,20 +53,27 @@ export function scriptTab({$,act,post,saveFile,assemble}){
       $('evidenceList').append(link,node('small',(s.date||'Date unknown')+' · '+(s.read?'Page read':'Search excerpt')),node('p',s.excerpt.slice(0,240)));
     });
     draft.parts.forEach((part,i)=>{
-      const card=node('article','Part '+(i+1)+' · '+part.start+'–'+part.end+' s · Source '+part.source);
-      for(const key of (i===0?['hook','voice','visual']:['voice','visual'])){
-        const label=node('label',key==='hook'?'Opening hook · 0–3s':key==='voice'?(i===0?'Narration · 3–10s':'Narration'):'Scene and camera'),input=node('textarea',part[key]);
+      const card=node('article',''),edit=node('details','');
+      card.append(node('h3',''),node('strong','[ON-SCREEN LAYOUT]'),node('em',''),node('p',''));
+      edit.append(node('summary','Edit clip'));
+      const fields={visual:'Main footage and camera',reaction:'Commentator reaction',tone:'Voice delivery',
+        ...(i===0?{hook:'Opening hook · 0–3s'}:{}),voice:i===0?'Narration · 3–10s':'Narration',...(part.cta?{cta:'Closing question and CTA'}:{})};
+      for(const [key,title] of Object.entries(fields)){
+        const label=node('label',title),input=node('textarea',part[key]);
+        label.dataset.field=key;
         input.oninput=()=>{part[key]=input.value;update();};
-        label.append(input);card.append(label);
-        if(key!=='visual')card.append(Object.assign(node('small',''),{className:key+'Budget'}));
+        label.append(input);edit.append(label);
+        if(['hook','voice'].includes(key))edit.append(Object.assign(node('small',''),{className:key+'Budget'}));
       }
-      const details=node('details',''),copy=node('button','Copy generation prompt');
-      details.append(node('summary','Full prompt'),node('pre',''));
+      const copy=node('button','Copy generation prompt');
       copy.onclick=async()=>{
-        try{await navigator.clipboard.writeText(prompt(part,i));note('Part '+(i+1)+' copied.');}
-        catch{details.open=true;note('Select and copy the full prompt.');}
+        try{await navigator.clipboard.writeText(prompt(part,i));note('Clip '+(i+1)+' copied.');}
+        catch{
+          const field=node('textarea',prompt(part,i));field.readOnly=true;card.append(field);field.select();
+          field.onblur=()=>field.remove();note('Copy the selected prompt.');
+        }
       };
-      card.append(details,copy);$('sceneCards').append(card);
+      card.append(edit,copy,node('small','Source '+part.source));$('sceneCards').append(card);
     });
     update();
   }
@@ -65,7 +89,7 @@ export function scriptTab({$,act,post,saveFile,assemble}){
     }catch(e){note(e.message);throw e;}
   });
   $('saveStory').onclick=()=>{
-    const lines=['# '+draft.topic,...draft.parts.map((p,i)=>'## Part '+(i+1)+' · '+p.start+'–'+p.end+' s\n'+prompt(p,i)+'\nSource '+p.source),'## Research',...draft.sources.map((s,i)=>(i+1)+'. '+s.kind+' — '+s.title+' '+s.url)];
+    const lines=['# '+draft.topic,draft.parts.map(prompt).join('\n\n---\n\n'),'## Research','Clip sources: '+draft.parts.map((p,i)=>(i+1)+' → '+p.source).join(', '),...draft.sources.map((s,i)=>(i+1)+'. '+s.kind+' — '+s.title+' '+s.url)];
     saveFile(new Blob([lines.join('\n\n')],{type:'text/markdown'}),'studio-script.md');
   };
   function order(){
