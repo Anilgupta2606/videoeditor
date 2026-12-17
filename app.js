@@ -725,7 +725,7 @@ $('openPortable').onchange=()=>act(async()=>{
 });
 async function ensureFinishing(){
   await syncTimeline();if(linked())return;
-  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=badge-17';
+  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=sticker-17';
   const limit=Date.now()+120000;
   while(!linked()){
     operation?.signal.throwIfAborted();
@@ -866,7 +866,7 @@ $('finishDialog').addEventListener('cancel',e=>{e.preventDefault();$('finishFram
 $('phoneReview').onclick=()=>act(async()=>{await ensureFinishing();$('finishDialog').showModal();linked().showPhone();});
 $('finish').onclick=()=>act(async()=>{
   await syncTimeline();$('finishDialog').showModal();
-  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=badge-17';
+  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=sticker-17';
 });
 async function syncTimeline(){
   const snapshot=settings();delete snapshot.position;
@@ -1157,7 +1157,7 @@ $('logoRemove').onclick=()=>act(async()=>{
 $('sharedSelect').onchange=sharedFields;
 $('loadShared').onclick=()=>act(async()=>{
   await syncTimeline();
-  if(!linked()&&!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=badge-17';
+  if(!linked()&&!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=sticker-17';
   if(linked())sharedFields();
 });
 $('applyShared').onclick=()=>act(async()=>{
