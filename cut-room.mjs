@@ -374,5 +374,10 @@ export function cutRoom({ephemeralPost,$,act,post,request,status,settings,seek,s
       throw error;
     }
   }
-  return {appendParts,restoreMedia,selectedOffset:()=>offset(selected),seek,resolvedLayers,applyFaceCover,selectedShot:shot,selectedFrame,cropShot,legacy,rawAt,begin,record,restore,snapshot,coldOpen,renderFields,range,showLayer,project:()=>project};
+  async function openEvidence(parts){
+    const shots=parts.map(({footage})=>newShot('base',footage.from,footage.to));
+    selected=0;
+    await changeShots(shots,0);
+  }
+  return {openEvidence,appendParts,restoreMedia,selectedOffset:()=>offset(selected),seek,resolvedLayers,applyFaceCover,selectedShot:shot,selectedFrame,cropShot,legacy,rawAt,begin,record,restore,snapshot,coldOpen,renderFields,range,showLayer,project:()=>project};
 }

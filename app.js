@@ -1,12 +1,12 @@
 import {logoWatermark} from './logo-watermark.mjs?v=brand-preview-2';
-import {scriptTab} from './script-tab.mjs?v=clipformat1';
+import {scriptTab} from './script-tab.mjs?v=factual19';
 import {shortsTab} from './shorts-tab.mjs';
 import {packStudio,unpackStudio} from './portable.mjs';
 import {faceTab} from './face-tab.mjs';
 import {seconds} from './sequence.mjs';
 import {fontOptions,titleFace} from './title-fonts.mjs';
 import {readTitles,titleLayout} from './titles.mjs';
-import {cutRoom} from './cut-room.mjs?v=script18';
+import {cutRoom} from './cut-room.mjs?v=factual19';
 import {restoreEdit,brandSettings,overlaySpans,focusCorrection,titleSequence} from './edit-session.mjs?v=mobile17';
 const $=id=>document.getElementById(id);
 let macFonts=[],brandLogo=null,logoFile=null,logoImage=null;
@@ -322,7 +322,7 @@ async function installSource(info,name,file=null,autoTitles=true){
     stopDraft();editedTitleFields.clear();
     brandLogo=null;logoFile=null;logoImage?.close();logoImage=null;
     $('logoMessage').textContent='';$('logoProgress').hidden=true;$('logoPercent').textContent='';
-    shorts.reset(info);
+    shorts.reset(info);story.sourceChanged(name,info.duration);
     if(autoTitles)importStage('Preparing the timeline…');
     $('exportFeedback').hidden=true;faceControls.reset();clearCover();
     if(linked())await linked().flush();
@@ -871,7 +871,24 @@ const shorts=shortsTab({$,act,post,status,room,
       sharedFields();}
   }
 });
-scriptTab({$,act,post,saveFile,async assemble(files,progress){
+const story=scriptTab({$,act,post,saveFile,
+  async importReference(link,file){
+    if(!file)return (await post('/import-link',{link,reference:true})).json();
+    const ext=file.name.split('.').pop().toLowerCase();
+    const response=await request('/file?role=source&reference=1&ext='+encodeURIComponent(ext),{method:'POST',body:file});
+    return {...await response.json(),name:file.name};
+  },
+  async openCuts(parts,reference){
+    if(loaded&&!confirm('Replace the current edit with the original ranges in this script? Save your project first.'))return;
+    if(reference){
+      const info=await(await post('/script-use',{referenceId:reference.id})).json();
+      await installSource(info,reference.name,reference.file||null,false);
+    }
+    await room.openEvidence(parts);
+    document.querySelector('nav [data-tool="Sequence"]').click();
+    status('Original footage opened. Review each shot and add your own narration or presenter separately.');
+  },
+  async assemble(files,progress){
   if(loaded&&!confirm('Replace the current timeline with these parts? Save any edits first.'))return;
   const first=files[0];
   progress('Importing part 1…');

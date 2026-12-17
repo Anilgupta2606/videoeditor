@@ -161,3 +161,6 @@ nav [data-tool=Script]::before{content:"✎"}
 #sceneCards h3{margin:0;color:var(--lav)}
 #sceneCards em,#sceneCards p{color:var(--text);font-size:14px;line-height:1.55}
 #sceneCards small{color:var(--muted)}
+#footageChoices{display:grid;gap:8px;min-width:0;overflow-wrap:anywhere}
+#storyArticles{width:100%;min-height:84px}
+#researchNote:not(:empty){border-left:3px solid var(--lav);padding-left:10px}

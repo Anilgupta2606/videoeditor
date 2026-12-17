@@ -36,7 +36,7 @@ With Tailscale signed in, run `node enable-mobile.mjs` in the Studio repository 
 | A video from a HEART project | Select the video. Studio checks Downloads and folders under Movies/AI Videos for an exact content match before loading a sidecar. If automatic matching is ambiguous, open the Markdown yourself. |
 | A public Reel or YouTube link | Paste the link under **Import from a link** and click **Import link**. The Mac needs yt-dlp. If the platform restricts the download, import your local copy. |
 
-When a publishing document already contains HEART hook and banner blocks, Studio fills the matching text fields. For missing titles, Studio samples the video, looks for visible details and on-screen text, and uses available speech transcription. Apple Intelligence applies HEART’s publishing rules locally. Suggestions depend on what those samples reveal. If Studio cannot identify enough evidence, you can type the title overlays yourself.
+Studio keeps existing hook and banner text from an imported publishing document. HEART AI handles new title pairs, translation, suggested opening text and publishing drafts through Apple Private Cloud. If HEART cannot supply grounded text, retry or write your own. Studio does not switch to a local text generator.
 
 A generated draft appears in the **YouTube** tab. Studio keeps the generated Markdown out of browser autosave. **Save post.md** downloads it explicitly. **Save edits** can also include the publishing text in your project file.
 
@@ -156,7 +156,7 @@ Finishing renders the canvas at each requested frame time, mixes audio offline, 
 
 ### English publishing suggestions and preview placement
 
-Studio generates new publishing text in English. Non-English speech is transcribed and translated on the Mac. If text translation is unavailable, Studio retries from the audio with multilingual Whisper. Non-English on-screen text is translated locally before drafting. An explicitly imported post.md keeps its original wording.
+The Mac extracts speech and text. HEART AI translates non-English observations and writes English publishing text using Apple Private Cloud. If it is unavailable, retry later or supply your own text. An explicitly imported post.md keeps its original wording.
 
 The monitor opens on an **Edited frame**. Picture changes including Sharpen and Full HD refresh that frame and apply to the export. Full HD changes the output dimensions; the monitor scales it to fit the available space. Crop and removal selection use the original source coordinates.
 
@@ -238,10 +238,19 @@ Leave **Switch at (s)** blank to divide the time evenly. To choose an exact swit
 
 Choose **Slide left**, **Rise** or **Cut**. Click **Preview next switch** to play the next change within a group. Save the project to keep the text and timing.
 
-## Script — turn a topic into an AI Short
+## Script — real footage and facts
 
-1. Open **Script** before importing a video. Enter a public topic and choose **30, 40, 50 or 60 seconds**. The default is 40. Every prompt covers one 10-second clip. Edit the opening hook in part 1. It uses the first 3 seconds, leaving 7 seconds for the next line. The hook is included in the copied prompt and downloaded script. Select **AI commentator** for a talking presenter in a bottom-right corner camera or a split screen. Describe the face, clothes and voice once.
-2. Tap **Research and write with HEART**. HEART searches indexed public Instagram Reels, YouTube Shorts and web articles. It tries recent results first. Check the dates, links, excerpts and source numbers. A search excerpt is not a watched clip. Missing platforms, unknown dates and older background articles are possible. Verify factual claims before publishing.
-3. Read each timed clip, then expand **Edit clip** to adjust the scene, commentator reaction, delivery, or spoken line. The opening hook flows into the first line. The final clip includes an editable viewer question and call to action. Switching the commentator off keeps the narration and removes the presenter directions. Each part has a word budget for natural pacing. Copy its prompt into your video generator or download the full Markdown script. The commentator is part of the prompt. Studio does not burn a second presenter into the footage.
-4. Use **Add video parts** to pick the first generated clip. With the commentator enabled, pause on a clear frame, tap **Capture current frame**, drag around the face and shoulders and tap **Save crop as PNG**. Attach this picture when generating each later part. Use a browser-playable MP4 for frame capture.
-5. Add the other files, check **Earlier** and **Later**, then **Join parts in edit timeline**. Save your existing project first. Studio joins the actual clips in order, preserving audio and separate editable shots. If the generator made a part too long, trim it in **Sequence**. Preview and export as usual. Download your script before closing the tab.
+1. Open **Script** and keep **Real footage & facts** selected. Enter a public topic and select 30, 40, 50 or 60 seconds. Each clip lasts 10 seconds. Use **Find public footage and articles** to see public Instagram Reels, Shorts and readable articles. Search prioritizes topic matches, then known views and recency. Counts and dates can be missing. Results are a sample, not a platform-wide popularity ranking.
+2. Choose **Upload reference video** for MP4, MOV, M4V, MKV or WebM, paste a public Instagram Reel or YouTube URL into **Reference video link**, or pick **Use as reference** from the results. A pasted link takes precedence when you click **Research and write with HEART**. An upload or link is a separate temporary reference. It leaves your current timeline alone. **Clear reference and use editor original** switches back. Save the current project before opening real cuts. Pick a start time in the original or let Studio find a continuous passage. It needs enough original footage for the whole script. Add up to four public HTTPS articles under **Additional public sources** if needed.
+3. Click **Research and write with HEART**. Without footage this first finds candidates. With footage it checks sampled frames, visible text, cuts, audio and available speech. Each scene needs visual evidence. HEART writes from these observations and readable web articles. Studio checks quoted passages from two different sites per clip, then HEART reviews the draft. If evidence is weak, change the passage or sources and try again. Different sites can repeat the same mistake. Always inspect the linked evidence and footage before posting.
+
+**Open real cuts in Sequence** replaces the shot order with the cited ranges from the original. It keeps the original audio. Add narration and presenter overlays separately. Prior edits to shot order are not analysis inputs. A source link does not grant reuse rights.
+
+**AI recreation from evidence** uses the same checks and labels the prompts as recreations. Generated imagery can differ from the original. Use the separate checkbox for a commentator in a corner or split screen. Presenter gestures are production directions. Each clip includes a performance cue, dialogue and original timestamps. Edit the opening hook or final question under **Edit clip**. Edits after review are marked. Download the Markdown script to keep source links, excerpts and original ranges.
+
+**Privacy and processing** — The public topic goes to search providers. Mac media tools sample frames and transcribe available speech. Only HEART AI writes scripts, opening hooks and banners, using Apple Private Cloud. It receives extracted observations and source excerpts. The optional public YouTube check sends the video ID and selected times to Gemini through HEART. It never uploads your local video to Gemini. Keep the Mac and HEART helper running.
+
+### Assemble externally generated clips
+
+1. Use **Add video parts** to pick the first generated clip. With the commentator enabled, pause on a clear frame, tap **Capture current frame**, drag around the face and shoulders and tap **Save crop as PNG**. Attach this picture when generating each later part. Use a browser-playable MP4 for frame capture.
+2. Add the other files, check **Earlier** and **Later**, then **Join parts in edit timeline**. Save your existing project first. Studio joins the actual clips in order, preserving audio and separate editable shots. If the generator made a part too long, trim it in **Sequence**. Preview and export as usual. Download your script before closing the tab.
