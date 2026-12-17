@@ -240,7 +240,7 @@ Choose **Slide left**, **Rise** or **Cut**. Click **Preview next switch** to pla
 
 ## Script — turn a topic into an AI Short
 
-1. Open **Script** before importing a video. Enter a public topic and choose **30–60 seconds**. The default is 45. Select **AI commentator** for a talking presenter in a small lower-left overlay. Describe the face, clothes and voice once.
+1. Open **Script** before importing a video. Enter a public topic and choose **30, 40, 50 or 60 seconds**. The default is 40. Every prompt covers one 10-second clip. Edit the opening hook in part 1. It uses the first 3 seconds, leaving 7 seconds for the next line. The hook is included in the copied prompt and downloaded script. Select **AI commentator** for a talking presenter in a small lower-left overlay. Describe the face, clothes and voice once.
 2. Tap **Research and write with HEART**. HEART searches indexed public Instagram Reels, YouTube Shorts and web articles. It tries recent results first. Check the dates, links, excerpts and source numbers. A search excerpt is not a watched clip. Missing platforms, unknown dates and older background articles are possible. Verify factual claims before publishing.
 3. Edit narration and camera directions. Each part has a word budget for natural pacing. Copy its prompt into your video generator or download the full Markdown script. The commentator is part of the prompt. Studio does not burn a second presenter into the footage.
 4. Use **Add video parts** to pick the first generated clip. With the commentator enabled, pause on a clear frame, tap **Capture current frame**, drag around the face and shoulders and tap **Save crop as PNG**. Attach this picture when generating each later part. Use a browser-playable MP4 for frame capture.

@@ -2,7 +2,8 @@ export function promptFor(part,index,presenter,look){
   const direction=presenter
     ? 'Overlay a small talking commentator in the lower left, 18% of frame width. '+look+'. Match the same face, clothes and voice throughout. '+(index?'Match the attached part 1 portrait. ':'')+'Lip-sync exactly.'
     : 'Off-screen voiceover only. No presenter overlay.';
-  return 'Vertical 9:16, '+(part.end-part.start)+' seconds, no titles or watermarks. '+part.visual+'\n'+direction+'\nSpoken line: “'+part.voice+'”';
+  const speech=index===0?'Opening hook (0–3s): “'+part.hook+'”\nContinue (3–10s): “'+part.voice+'”':'Spoken line: “'+part.voice+'”';
+  return 'Vertical 9:16, '+(part.end-part.start)+' seconds, no titles or watermarks. '+part.visual+'\n'+direction+'\n'+speech;
 }
 
 export function scriptTab({$,act,post,saveFile,assemble}){
@@ -17,7 +18,11 @@ export function scriptTab({$,act,post,saveFile,assemble}){
     $('presenterCrop').hidden=!presenter.checked||!files.length;
     draft?.parts.forEach((part,i)=>{
       const card=$('sceneCards').children[i],words=part.voice.trim().split(/\s+/).filter(Boolean).length;
-      card.querySelector('small').textContent=words+' / '+part.words+' words'+(words>part.words?' · Shorten for natural speech':'');
+      if(i===0){
+        const count=part.hook.trim().split(/\s+/).filter(Boolean).length;
+        card.querySelector('.hookBudget').textContent=count+' / 7 words'+(count>7?' · Shorten for 3 seconds':'');
+      }
+      card.querySelector('.voiceBudget').textContent=words+' / '+part.words+' words'+(words>part.words?' · Shorten for natural speech':'');
       card.querySelector('pre').textContent=prompt(part,i);
     });
   }
@@ -32,11 +37,11 @@ export function scriptTab({$,act,post,saveFile,assemble}){
     });
     draft.parts.forEach((part,i)=>{
       const card=node('article','Part '+(i+1)+' · '+part.start+'–'+part.end+' s · Source '+part.source);
-      for(const key of ['voice','visual']){
-        const label=node('label',key==='voice'?'Narration':'Scene and camera'),input=node('textarea',part[key]);
+      for(const key of (i===0?['hook','voice','visual']:['voice','visual'])){
+        const label=node('label',key==='hook'?'Opening hook · 0–3s':key==='voice'?(i===0?'Narration · 3–10s':'Narration'):'Scene and camera'),input=node('textarea',part[key]);
         input.oninput=()=>{part[key]=input.value;update();};
         label.append(input);card.append(label);
-        if(key==='voice')card.append(node('small',''));
+        if(key!=='visual')card.append(Object.assign(node('small',''),{className:key+'Budget'}));
       }
       const details=node('details',''),copy=node('button','Copy generation prompt');
       details.append(node('summary','Full prompt'),node('pre',''));

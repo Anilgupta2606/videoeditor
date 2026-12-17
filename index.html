@@ -31,7 +31,7 @@
 <h2>Topic to Short</h2>
 <fieldset id="scriptControls" disabled>
 <label>Public topic<input id="storyTopic" maxlength="180" placeholder="Why Blood Falls runs red"></label>
-<label>Length in seconds<input id="storySeconds" type="number" min="30" max="60" value="45"></label>
+<label>Length in seconds<select id="storySeconds"><option value="30">30 seconds · 3 × 10s clips</option><option value="40" selected>40 seconds · 4 × 10s clips</option><option value="50">50 seconds · 5 × 10s clips</option><option value="60">60 seconds · 6 × 10s clips</option></select></label>
 <label><input type="checkbox" id="presenter"> AI commentator in a small corner</label>
 <label id="presenterOptions" hidden>Consistent appearance and voice<input id="presenterLook" maxlength="240" value="Adult presenter in a navy shirt, warm, curious voice"></label>
 <button id="writeStory" class="primary">Research and write with HEART</button>
@@ -117,4 +117,4 @@
 <button id="thumbnail">Capture at playhead</button><figure id="coverStill" hidden><img id="coverImage" alt="Captured thumbnail"><figcaption id="coverDetails"></figcaption></figure>
 <button id="downloadCover" disabled>Download JPEG</button></section>
 <section data-panel="YouTube" hidden><h2>Shorts publishing</h2><label>Open accompanying post.md<input id="postFile" type="file" accept=".md,text/markdown"></label><p id="postOrigin"></p><button id="short">Make a 9:16 Short</button><label>Channel reference<select id="profile"><option value="">Footage only</option><option value="anime">Anime</option><option value="mystery">Mystery</option></select></label><p id="channelInfo"></p><button id="postDraft">Draft title, description &amp; tags</button><textarea id="postText" rows="8" aria-label="Editable publishing draft"></textarea><button id="copyPost">Copy all post details</button><button id="savePost">Save post.md</button><button id="review">Review last export with HEART AI</button><p id="feedback"></p></section>
-</fieldset></aside></main><dialog id="finishDialog" style="padding:0;width:98vw;max-width:98vw;height:96vh;background:#17141b"><iframe title="Finishing timeline" style="width:100%;height:100%;border:0" allow="microphone" id="finishFrame"></iframe></dialog><noscript>Enable JavaScript to edit video.</noscript><script type="module" src="./app.js?v=script18"></script><script type="module" src="./feature-help.mjs"></script></body></html>
+</fieldset></aside></main><dialog id="finishDialog" style="padding:0;width:98vw;max-width:98vw;height:96vh;background:#17141b"><iframe title="Finishing timeline" style="width:100%;height:100%;border:0" allow="microphone" id="finishFrame"></iframe></dialog><noscript>Enable JavaScript to edit video.</noscript><script type="module" src="./app.js?v=script10s"></script><script type="module" src="./feature-help.mjs"></script></body></html>
