@@ -129,3 +129,21 @@ nav [data-tool=Shorts]::before{content:"✂"}
 
 .overlay-row span:has(canvas){display:flex;align-items:center;gap:8px}
 .overlay-row canvas{background:#231f29;border-radius:4px}
+
+#connectMac{background:var(--panel);padding:14px;border:1px solid var(--edge);border-radius:10px}
+#connectForm{margin:10px 0}
+#phoneURL{overflow-wrap:anywhere}
+@media(max-width:920px){
+  header,.actions,.timeline-head,.timeline-footer,.line,.pair{flex-wrap:wrap;gap:8px}
+  header,.workspace,aside{padding:12px}
+  main{grid-template-columns:minmax(0,1fr)}
+  nav{display:flex;flex-direction:row;overflow-x:auto;justify-content:flex-start;gap:4px;padding:6px}
+  nav button{flex:0 0 auto;min-width:72px;min-height:50px;padding:5px}
+  .workspace,aside,fieldset,.line>*,.pair>*,.actions,[data-panel]{min-width:0;max-width:100%;overflow-wrap:anywhere}
+  input,select,textarea{font-size:16px;min-width:0;max-width:100%}
+  button,.button,summary,select,input:not([type=checkbox]){min-height:44px}
+  summary{padding-block:10px}
+  #videoURL,#importLink,#connectForm button{width:100%}
+  #finishDialog{height:96dvh!important}
+  #surface,#screen{touch-action:none}
+}

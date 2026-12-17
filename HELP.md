@@ -4,6 +4,20 @@
 
 Hover over a small ⓘ beside a feature for an explanation and how to use it. You can also focus it with Tab or tap it. Press Escape or tap elsewhere to close it.
 
+## Edit on a phone or tablet
+
+1. Keep your Mac awake with Studio and Tailscale running. On the Mac, open **Open Studio on your phone** above **Import from a link** and copy the private link.
+2. Connect Tailscale on the phone with the same account. Open the private link in Safari or Chrome and bookmark it. If you opened the public page, paste the link into **Open private Studio** instead.
+3. Tap **Import from a link**, paste a public Reel or YouTube URL, then tap **Import link**. To use footage on the phone, tap **Choose video**. Wait for the upload to finish.
+4. Swipe the tool row sideways to find more tabs. Tap a tab to jump to its controls. Drag overlays with a finger. Use the earlier and later shot buttons to reorder shots.
+5. Keep the tab open during preview and export. Tap the MP4 or ZIP download link when ready. Browser storage and unsaved edits are separate on each device. Use a portable project with media to transfer an edit.
+
+If imports are disabled, check Tailscale on both devices and tap **Retry connection**. The Mac processes imports, AI requests and exports. The phone needs permission for its own microphone. Large projects can exceed mobile browser memory.
+
+### One-time Mac setup
+
+With Tailscale signed in, run `node enable-mobile.mjs` in the Studio repository and restart the Studio helper with `launchctl kickstart -k gui/$UID/local.heart.studio.web`. This uses private Tailscale Serve on port 9443. To switch it off, run `/Applications/Tailscale.app/Contents/MacOS/Tailscale serve --https=9443 off`. Other ports stay unchanged.
+
 ## Make your first Short
 
 1. Click **Import video**, or expand **Import from a link** and paste a public Instagram Reel, YouTube video or YouTube Shorts URL.

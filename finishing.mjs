@@ -990,7 +990,7 @@ screen.onclick = guarded(async (e) => {
   refresh();
   note('Tracking complete. Play through to check for drift.');
 });
-const api = 'http://127.0.0.1:8937';
+const api = location.protocol==='https:' && location.hostname.endsWith('.ts.net') ? location.origin : 'http://127.0.0.1:8937';
 async function req(route, body, signal) {
   const r = await fetch(api + route, {
     method: 'POST',

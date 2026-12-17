@@ -6,11 +6,11 @@ import {seconds} from './sequence.mjs';
 import {fontOptions,titleFace} from './title-fonts.mjs';
 import {readTitles,titleLayout} from './titles.mjs';
 import {cutRoom} from './cut-room.mjs?v=brand-preview-2';
-import {restoreEdit,brandSettings,overlaySpans,focusCorrection,titleSequence} from './edit-session.mjs?v=cta-scale17';
+import {restoreEdit,brandSettings,overlaySpans,focusCorrection,titleSequence} from './edit-session.mjs?v=mobile17';
 const $=id=>document.getElementById(id);
 let macFonts=[],brandLogo=null,logoFile=null,logoImage=null;
 for(const role of ['hook','banner'])fontOptions($(role+'Font'),[],true);
-const api='http://127.0.0.1:8937';
+const api=location.protocol==='https:' && location.hostname.endsWith('.ts.net') ? location.origin : 'http://127.0.0.1:8937';
 let session='',loaded=false,busy=false,mode='',sourceName='',resultURL='',frameURL='',anchor;
 let bundleURL="",exportURL="",exportEdit=null,focusOverrides=[];
 let room,currentMusic=null;const previewCache=new Map();
@@ -259,7 +259,7 @@ for(const panel of document.querySelectorAll('[data-panel]')){
   b.onclick=()=>{for(const el of document.querySelectorAll('[data-panel]'))el.hidden=el!==panel;for(const el of document.querySelectorAll('nav button')){el.classList.toggle('active',el===b);el.setAttribute('aria-pressed',String(el===b));}
     if(panel.dataset.panel==='Brand'&&session)void logosReady.then(refreshLogos).catch(e=>{$('logoMessage').textContent=e.message;});
     if(panel.dataset.panel==='Brand'&&loaded&&!busy&&(brandLogo||linked()?.logoInfo?.()))act(()=>showFrame());else $('logoHandle').hidden=true;
-    if(matchMedia('(max-width:740px)').matches)panel.scrollIntoView({block:'start'});
+    if(matchMedia('(max-width:920px)').matches)panel.scrollIntoView({block:'start'});
   };
   document.querySelector('nav').append(b);
 }
@@ -739,7 +739,7 @@ $('openPortable').onchange=()=>act(async()=>{
 });
 async function ensureFinishing(){
   await syncTimeline();if(linked())return;
-  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=cta-scale17';
+  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=mobile17';
   const limit=Date.now()+120000;
   while(!linked()){
     operation?.signal.throwIfAborted();
@@ -871,8 +871,34 @@ const shorts=shortsTab({$,act,post,status,room,
 });
 const faceControls=faceTab({$,act,post,request,room,status});
 lock(false);
-try{const connected=await(await post('/session',{})).json();session=connected.id;macFonts=connected.fonts||[];for(const role of ['hook','banner'])fontOptions($(role+'Font'),macFonts,true);status('Connected to your Mac.');lock(false);}
-catch{status('Studio could not reach the Mac bridge. Allow local network access, or open the local editor.');$('localEditor').hidden=location.origin===api;}
+const privateStudio=api===location.origin && location.protocol==='https:';
+const heartLink=document.querySelector('a[href="http://127.0.0.1:8899/"]');
+if(privateStudio)heartLink.href='https://'+location.hostname+':8443/';
+$('retryMac').onclick=()=>location.reload();
+$('connectForm').onsubmit=e=>{
+  e.preventDefault();
+  const field=$('macURL');
+  let url;
+  try{url=new URL(field.value);}catch{}
+  if(url?.protocol==='https:' && url.hostname.endsWith('.ts.net') && url.port==='9443' && !url.username && !url.password){
+    try{localStorage.setItem('studioMac',url.origin);}catch{}
+    location.assign(url.origin+'/');
+  }else{field.setCustomValidity('Use the private HTTPS Studio link ending in .ts.net:9443/');field.reportValidity();}
+};
+$('macURL').oninput=e=>e.target.setCustomValidity('');
+try{const connected=await(await post('/session',{})).json();
+if(connected.mobileURL&&!privateStudio){
+  $('phoneURL').href=$('phoneURL').textContent=connected.mobileURL;
+  $('phoneAccess').hidden=false;
+}
+session=connected.id;macFonts=connected.fonts||[];for(const role of ['hook','banner'])fontOptions($(role+'Font'),macFonts,true);status('Connected to your Mac.');lock(false);}
+catch{
+  status('Mac disconnected. Check the connection above to enable imports.');
+  $('connectMac').hidden=false;
+  $('connectForm').hidden=privateStudio;
+  try{$('macURL').value=localStorage.getItem('studioMac')||'';}catch{}
+  $('localEditor').hidden=location.origin===api||matchMedia('(pointer:coarse)').matches;
+}
 
 let finishingData,finishingKey,linkReady=false,baseKey='',baseVideo,bedKey='',bedFile;
 function linked(){return linkReady ? $('finishFrame').contentWindow?.studioTimeline : null;}
@@ -880,7 +906,7 @@ $('finishDialog').addEventListener('cancel',e=>{e.preventDefault();$('finishFram
 $('phoneReview').onclick=()=>act(async()=>{await ensureFinishing();$('finishDialog').showModal();linked().showPhone();});
 $('finish').onclick=()=>act(async()=>{
   await syncTimeline();$('finishDialog').showModal();
-  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=cta-scale17';
+  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=mobile17';
 });
 async function syncTimeline(){
   const snapshot=settings();delete snapshot.position;
@@ -1171,7 +1197,7 @@ $('logoRemove').onclick=()=>act(async()=>{
 $('sharedSelect').onchange=sharedFields;
 $('loadShared').onclick=()=>act(async()=>{
   await syncTimeline();
-  if(!linked()&&!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=cta-scale17';
+  if(!linked()&&!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=mobile17';
   if(linked())sharedFields();
 });
 $('applyShared').onclick=()=>act(async()=>{

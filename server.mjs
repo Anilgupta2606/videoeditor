@@ -27,7 +27,10 @@ const run=promisify(execFile);
 const root=path.dirname(fileURLToPath(import.meta.url));
 const worker=path.join(root,'.build/StudioWorker.app/Contents/MacOS/StudioWorker');
 const port=8937, local='http://127.0.0.1:'+port;
-const allowed=new Set([local,'https://anilgupta2606.github.io']);
+import {allowStudio} from './bridge/mobile.mjs';
+let mobile;
+try{mobile=JSON.parse(fs.readFileSync(path.join(root,'.build/mobile.json'),'utf8'));}
+catch(e){if(e.code!=='ENOENT')console.warn('Mobile configuration unavailable.');}
 const assets={'/':'index.html','/index.html':'index.html','/edit-session.mjs':'edit-session.mjs','/app.js':'app.js','/studio.css':'studio.css','/feature-help.css':'feature-help.css','/feature-help.mjs':'feature-help.mjs'};
 for(const ext of ['html','css','mjs'])assets['/finishing.'+ext]='finishing.'+ext;
 for(const name of ['sequence','cut-room','titles','title-fonts','offline-mix','shared-layers','portable','phone-guides','shorts-tab','logo-watermark'])assets['/'+name+'.mjs']=name+'.mjs';
@@ -155,7 +158,7 @@ http.createServer(async(req,res)=>{
   const reply=(code,body)=>{res.writeHead(code,{'content-type':mime});res.end(JSON.stringify(body));};
   try{
     const url=new URL(req.url,local), route=url.pathname;
-    if(req.headers.host!==new URL(local).host || (origin && !allowed.has(origin))) return reply(403,{error:'Unsupported origin.'});
+    if(!allowStudio(req.headers,mobile)) return reply(403,{error:'Unsupported origin.'});
     res.setHeader('cache-control','no-store');
     res.setHeader('x-content-type-options','nosniff');
     if(origin){res.setHeader('access-control-allow-origin',origin);res.setHeader('vary','Origin');}
@@ -170,7 +173,7 @@ http.createServer(async(req,res)=>{
     if(req.method==='POST' && route==='/session'){
       if(sessions.size>=64) return reply(429,{error:'Too many open sessions.'});
       const id=randomUUID(),dir=path.join(base,id);fs.mkdirSync(dir);
-      sessions.set(id,{id,dir,files:{},used:Date.now()});fontCatalog ||= run(worker,['fonts']).then(r=>JSON.parse(r.stdout)).catch(()=>{fontCatalog=null;return [];});return reply(200,{id,fonts:await fontCatalog});
+      sessions.set(id,{id,dir,files:{},used:Date.now()});fontCatalog ||= run(worker,['fonts']).then(r=>JSON.parse(r.stdout)).catch(()=>{fontCatalog=null;return [];});return reply(200,{id,fonts:await fontCatalog,mobileURL:mobile?'https://'+mobile.host+'/':null});
     }
     const s=sessions.get(req.headers['x-studio-session']);
     if(!s) return reply(401,{error:'Session expired. Reload and choose your files again.'});
