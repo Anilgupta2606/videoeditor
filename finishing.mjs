@@ -415,6 +415,14 @@ function draw(pictureOnly=false) {
     const m = motion(l, t);
     ctx.save();
     ctx.translate(w * m.x, h * m.y);
+    if(l.transition==='slide'||l.transition==='rise'){
+      const span=Math.min(.28,l.length/3);
+      const entering=l.enter?Math.max(0,1-t/span)**2:0;
+      const leaving=l.exit?Math.max(0,1-(l.length-t)/span)**2:0;
+      const delta=entering-leaving;
+      if(l.transition==='slide')ctx.translate(w*delta,0);
+      else ctx.translate(0,h*delta);
+    }
     ctx.rotate((m.rotation * Math.PI) / 180);
     ctx.scale(m.scale, m.scale);
     ctx.globalAlpha = clamp(m.opacity * envelope(l, t), 0, 1);

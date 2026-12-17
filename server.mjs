@@ -8,7 +8,7 @@ import {publishingDraft,heartModule} from './bridge/import-post.mjs';
 import {accompanyingPost} from './bridge/post-file.mjs';
 import {conform,soundMetrics,shotGrade} from './bridge/sequence.mjs';
 import {srt} from './sequence.mjs';
-import {withinTrim,focusLimit} from './edit-session.mjs';
+import {withinTrim,focusLimit,titleSequence} from './edit-session.mjs';
 import {englishSpeech,analyze,report,evidence,speechWindows,openingSuggestions,transcriptFor} from './bridge/footage.mjs';
 import {task,trackJob,prepareAudio,chart,correctedCaptions} from './bridge/audio.mjs';
 import {importLink} from './import-link.mjs';
@@ -535,6 +535,9 @@ http.createServer(async(req,res)=>{
             const r=ranges[key];
             if(r && [r.start,r.end,r.x,r.y].every(Number.isFinite) && r.start>=0 && r.end>r.start && r.x>=0 && r.x<=1 && r.y>=0 && r.y<=1)edit.layers[key]={start:r.start,end:r.end,x:r.x,y:r.y,rotation:Number.isFinite(r.rotation)?r.rotation%360:0};
           }
+      if(!original&&!opts.finishBase&&!opts.finishBed&&[opts.extraHooks,opts.extraBanners].some(rows=>Array.isArray(rows)&&rows.some(row=>row?.text?.trim?.()))){
+        edit.titleCues=titleSequence({...edit,hookEnabled:opts.hookEnabled,bannerEnabled:opts.bannerEnabled,extraHooks:opts.extraHooks,extraBanners:opts.extraBanners,titleTransition:opts.titleTransition},s.media.duration,edit.layers);
+      }
       fs.writeFileSync(cfg,JSON.stringify(edit));
       const at=String(Math.max(0,Number(opts.position)||0));
       if(route==='/frame'||route==='/layout-frame'){const {stdout}=await invocation(s,route.slice(1),cfg,at);res.writeHead(200,{'content-type':'image/jpeg'});return res.end(stdout);}

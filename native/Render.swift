@@ -22,6 +22,11 @@ struct Region: Codable, Equatable {
 
 struct FocusPoint: Codable, Equatable { var at:Double, x:Double, y:Double }
 struct SpeechSpan: Codable, Equatable { var at:Double, end:Double }
+struct TitleCue: Codable, Equatable {
+    let kind:String, text:String, transition:String
+    let from:Double, until:Double
+    let enter:Bool, exit:Bool
+}
 struct LayerRange: Codable, Equatable {var start:Double,end:Double,x:Double,y:Double;var rotation:Double?
     var rotateFilter:String{
         let degrees=(rotation ?? 0).truncatingRemainder(dividingBy:360)
@@ -48,6 +53,7 @@ struct Edit: Codable, Equatable {
     var captionFile: String?, instrumentalFile: String?
     var aiFill: Bool?, removalEnabled: Bool?
     var watermarkOpacity: Double?
+    var titleCues:[TitleCue]?
     var logo: String?
     var logoFrom: Double?, logoUntil: Double?
     var logoX: Double?, logoY: Double?, logoScale: Double?, logoOpacity: Double?
@@ -227,9 +233,9 @@ enum Renderer {
         if let g=grades[e.grade], !g.isEmpty {filters.append(g)}
         if e.sharpen {filters.append("unsharp=5:5:0.65")}
         let offset=start-e.trimIn
-        func title(_ value:String,_ file:String,_ fraction:Double,_ y:String,_ enable:String,_ watermark:Bool=false) throws {
+        func title(_ value:String,_ file:String,_ fraction:Double,_ y:String,_ enable:String,_ watermark:Bool=false, cue:TitleCue?=nil) throws {
             guard !value.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else {return}
-            let hook=file=="hook.txt", banner=file=="banner.txt"
+            let hook=file.hasPrefix("hook"), banner=file.hasPrefix("banner")
             let bold=(hook ? e.hookBold : e.bannerBold) ?? true, italic=(hook ? e.hookItalic : e.bannerItalic) ?? false
             let suffix=watermark ? " Bold" : (bold ? " Bold":"")+(italic ? " Italic":"")
             let font="/System/Library/Fonts/Supplemental/Arial"+suffix+".ttf"
@@ -237,17 +243,17 @@ enum Renderer {
             let color=(!watermark && requested.range(of:"^#[a-fA-F0-9]{6}$",options:.regularExpression) != nil) ? "0x"+String(requested.dropFirst()) : "white"
             let lines=value.components(separatedBy:.newlines)
             let choice=(hook ? e.hookFont:e.bannerFont) ?? "Classic"
-            let styled = !watermark && choice != "Classic"
-            let face=Self.titleFont(styled ? choice:"Arial",hook:hook,bold:bold,italic:italic)
+            let styled = !watermark && (choice != "Classic" || cue != nil)
+            let face=Self.titleFont(choice != "Classic" && styled ? choice:"Arial",hook:hook,bold:bold,italic:italic)
             let longest=lines.map{($0 as NSString).size(withAttributes:[.font:face]).width}.max() ?? 1
             let scale=(hook ? e.hookScale : banner ? e.bannerScale : nil) ?? 1
             let size=max(2,Int(min(Double(w)*fraction*scale,Double(w)*(scale==1 ? 0.87 : 0.98)*100/max(1,longest))))
             try value.write(to:work.appendingPathComponent(file),atomically:true,encoding:.utf8)
-            let layer=e.layers?[file.components(separatedBy:".")[0]]
+            let layer=e.layers?[cue?.kind ?? file.components(separatedBy:".")[0]]
             let customY=hook ? e.hookY : banner ? e.bannerY : nil
             let customX=hook ? e.hookX : banner ? e.bannerX : nil
             let y=customY.map{"(h-th)*"+String($0)} ?? layer.map{"(h-th)*"+String($0.y)} ?? y
-            let enable=layer.map{"between(t,\($0.start-start),\($0.end-start))"} ?? enable
+            let enable=cue != nil ? enable : layer.map{"between(t,\($0.start-start),\($0.end-start))"} ?? enable
             let x=customX.map{"(w-tw)*"+String($0)} ?? layer.map{"(w-tw)*"+String($0.x)} ?? (watermark ? "w-tw-w*0.04":"(w-tw)/2")
             if styled {
                 let scaled=NSFont(descriptor:face.fontDescriptor,size:CGFloat(size)) ?? face
@@ -261,11 +267,18 @@ enum Renderer {
                 guard let bitmap=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:width,pixelsHigh:height,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0),let context=NSGraphicsContext(bitmapImageRep:bitmap) else {throw StudioError("Could not draw the title.")}
                 NSGraphicsContext.saveGraphicsState();NSGraphicsContext.current=context
                 text.draw(at:NSPoint(x:pad,y:pad));NSGraphicsContext.restoreGraphicsState()
-                let key=hook ? "hook":"banner"
+                let key=String(file.dropLast(4))
                 guard let png=bitmap.representation(using:.png,properties:[:]) else {throw StudioError("Could not encode the title.")}
                 try png.write(to:work.appendingPathComponent(key+".png"))
-                let px="(W-w)*"+String(customX ?? layer?.x ?? 0.5)
-                let py=(customY ?? layer?.y).map{"(H-h)*"+String($0)} ?? y.replacingOccurrences(of:"h*",with:"H*")
+                var px="(W-w)*"+String(customX ?? layer?.x ?? 0.5)
+                var py=(customY ?? layer?.y).map{"(H-h)*"+String($0)} ?? y.replacingOccurrences(of:"h*",with:"H*")
+                if let cue, cue.transition != "cut" {
+                    let span=min(0.28,(cue.until-cue.from)/3)
+                    let enter=cue.enter ? "pow(max(0,1-(t-(\(cue.from-start)))/\(span)),2)" : "0"
+                    let exit=cue.exit ? "pow(max(0,1-((\(cue.until-start))-t)/\(span)),2)" : "0"
+                    let motion="*(\(enter)-\(exit))"
+                    if cue.transition=="rise" {py+="+H"+motion} else {px+="+W"+motion}
+                }
                 filters.append("null[bg_\(key)];movie=\(key).png,format=rgba\(layer?.rotateFilter ?? "")[txt_\(key)];[bg_\(key)][txt_\(key)]overlay=x='\(px)':y='\(py)':enable='\(enable)'")
                 return
             }
@@ -275,9 +288,17 @@ enum Renderer {
                 filters.append("null[bg_\(key)];color=c=black@0:s=\(bw)x\(bh),format=rgba,\(draw):x=4:y=3\(layer.rotateFilter)[txt_\(key)];[bg_\(key)][txt_\(key)]overlay=x='(W-w)*\(customX ?? layer.x)':y='(H-h)*\(customY ?? layer.y)':enable='\(enable)'")
             } else {filters.append(draw+":x=\(x):y=\(y):enable='\(enable)'")}
         }
-        let hookEnd=e.hook.isEmpty ? 0:e.hookSeconds
-        try title(e.hook,"hook.txt",0.065,"h*0.12","lt(t,\(hookEnd-offset))")
-        try title(e.banner,"banner.txt",0.052,e.bannerLow==true ? "h*0.72":"h*0.10","gte(t,\(hookEnd-offset))")
+        if let cues=e.titleCues {
+            for (i,cue) in cues.enumerated() where cue.until>start && cue.from<start+length {
+                let isHook=cue.kind=="hook"
+                let visible="gte(t,\(cue.from-start))*lt(t,\(cue.until-start))"
+                try title(cue.text,"\(cue.kind)\(i).txt",isHook ? 0.065:0.052,isHook ? "h*0.12":(e.bannerLow==true ? "h*0.72":"h*0.10"),visible,cue:cue)
+            }
+        } else {
+            let hookEnd=e.hook.isEmpty ? 0:e.hookSeconds
+            try title(e.hook,"hook.txt",0.065,"h*0.12","lt(t,\(hookEnd-offset))")
+            try title(e.banner,"banner.txt",0.052,e.bannerLow==true ? "h*0.72":"h*0.10","gte(t,\(hookEnd-offset))")
+        }
         try title(e.watermark,"watermark.txt",0.042,"h-th-h*0.06","1",true)
         var graph="[0:v:0]", next=1
         if let (url,x,y,begin,stop)=patch {
