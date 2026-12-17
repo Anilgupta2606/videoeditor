@@ -385,17 +385,19 @@ async function loadArt(){
   }));
 }
 function drawSubscribe(l,w,h,t){
-  const unit=Math.min(w,h)/1080,sticker=l.shape==='sticker',image=art[sticker?'subscribe':'closing-badge'];
+  const unit=Math.min(w,h)/1080*(l.brandScale||1),sticker=l.shape==='sticker',image=art[sticker?'subscribe':'closing-badge'];
   if(!image)return;
   const width=(sticker?940:680)*unit,height=width*image.height/image.width;
   let x=-l.x*width,y=-l.y*height;
   if(sticker){
+    const thumbX=45+Math.min(95,Math.max(0,(l.brandScale||1)-1)*380);
+    if(l.brandScale>1)x=clamp(w*l.x+x,(93-thumbX)*unit,w-810*unit)-w*l.x;
     const a=clamp(t/.45,0,1)-1,leave=clamp((t-l.length+.4)/.35,0,1);
     x+=(w+width)*.5*(-2.70158*a**3-1.70158*a*a)-(w/2+width/2+40)*leave**2;
     ctx.drawImage(image,x,y,width,height);
     if(t>.3){
       const p=clamp((t-.3)/.35,0,1)-1,size=180*unit*(1+2.70158*p**3+1.70158*p*p)*(1-leave);
-      ctx.translate(x+45*unit,y+height/2);ctx.rotate(t>.75&&t<1.9?.32*Math.sin(2*Math.PI*5*(t-.75))*Math.exp(-1.4*(t-.75)):0);
+      ctx.translate(x+thumbX*unit,y+height/2);ctx.rotate(t>.75&&t<1.9?.32*Math.sin(2*Math.PI*5*(t-.75))*Math.exp(-1.4*(t-.75)):0);
       ctx.drawImage(art.thumb,-size/2,-size/2,size,size);
     }
   }else{
@@ -485,7 +487,7 @@ $('phoneCheck').onclick=()=>{
     let width,height;
     if(l.shape){
       const unit=Math.min(w,h)/1080;
-      width=(l.shape==='host'?180:l.shape==='badge'?680:940)*unit;
+      width=(l.shape==='host'?180:l.shape==='badge'?680:940)*unit*(l.brandScale||1);
       height=l.shape==='host'?width:l.shape==='badge'?width*116/760:width*118/940;
     }else{
       ctx.save();ctx.font=(l.italic?'italic ':'')+(l.bold===false?'':'bold ')+(w*l.size/100)+'px '+JSON.stringify(l.font);

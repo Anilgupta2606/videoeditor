@@ -2,7 +2,7 @@
 const defaults={
   hookFont:"Classic",bannerFont:"Classic",hookBold:true,bannerBold:true,hookItalic:false,bannerItalic:false,hookColor:"#ffffff",bannerColor:"#ffffff",
   hook:'',banner:'',watermark:'',grade:'Original',framing:'Original',resolution:'Source',
-  captionEngine:'auto',captionPreset:'classic',captionPosition:'low',hostSide:'left',subscribeStyle:'off',
+  captionEngine:'auto',captionPreset:'classic',captionPosition:'low',hostSide:'left',subscribeStyle:'off',stickerSize:100,badgeSize:100,
   trimIn:0,trimOut:0,hookSeconds:3,removalStart:0,removalEnd:0,musicVolume:.35,position:0,
   mute:false,replaceMusic:false,sharpen:false,aiFill:false,captions:false,muteVoice:false,
   smartCrop:false,duckMusic:false,bannerLow:false,watermarkOpacity:.32,removalEnabled:false,
@@ -16,7 +16,7 @@ export function restoreEdit(saved={}){
   return edit;
 }
 export function brandSettings(edit){
-  const keys=['useDefaultHost','watermark','watermarkOpacity','hostSide','captions','captionEngine','captionPreset','captionPosition','bannerLow','subscribeStyle'];
+  const keys=['useDefaultHost','watermark','watermarkOpacity','hostSide','captions','captionEngine','captionPreset','captionPosition','bannerLow','subscribeStyle','stickerSize','badgeSize'];
   return Object.fromEntries(keys.map(key=>[key,edit[key]]));
 }
 export function withinTrim(at,start,end){return Number.isFinite(at) && at>=start && at+.35<=end;}

@@ -87,6 +87,9 @@ function settings(s,opts){
       if(Number.isFinite(value)&&value>=min&&value<=max)result[key+suffix]=value;
     }
   }
+  for(const [key,max] of [['stickerSize',125],['badgeSize',160]]){
+    result[key]=Number.isFinite(opts[key])?Math.max(50,Math.min(max,opts[key])):100;
+  }
   if(!result.host && opts.useDefaultHost===true)result.host=s.defaultHost||'';
   if(opts.brandLogo&&s.files.logo){
     result.logo=s.files.logo;

@@ -46,6 +46,7 @@ struct Edit: Codable, Equatable {
     var focusPoints:[FocusPoint]?, speechSpans:[SpeechSpan]?
     var layers:[String:LayerRange]?,musicAutomation:[MusicRange]?,proxy:Bool?,captionPlacement:String?
     var subscribeStyle:String?
+    var stickerSize:Double?,badgeSize:Double?
     var hookScale:Double?,bannerScale:Double?,hookX:Double?,hookY:Double?,bannerX:Double?,bannerY:Double?
     var hookFont:String?,bannerFont:String?
     var hookBold:Bool?,bannerBold:Bool?,hookItalic:Bool?,bannerItalic:Bool?,hookColor:String?,bannerColor:String?
@@ -339,7 +340,7 @@ enum Renderer {
             video="[captioned]"
         }
         if let style=e.subscribeStyle {
-            try SubscribeOverlay.append(style:style,layers:e.layers,trim:e.trimIn,total:end-e.trimIn,offset:offset,length:length,width:w,height:h,folder:work,args:&args,graph:&graph,video:&video,next:&next)
+            try SubscribeOverlay.append(style:style,stickerScale:(e.stickerSize ?? 100)/100,badgeScale:(e.badgeSize ?? 100)/100,layers:e.layers,trim:e.trimIn,total:end-e.trimIn,offset:offset,length:length,width:w,height:h,folder:work,args:&args,graph:&graph,video:&video,next:&next)
         }
         if let logo=e.logo, !logo.isEmpty {
             let width=max(1,Int(Double(w)*(e.logoScale ?? 0.16)))

@@ -6,7 +6,7 @@ import {seconds} from './sequence.mjs';
 import {fontOptions,titleFace} from './title-fonts.mjs';
 import {readTitles,titleLayout} from './titles.mjs';
 import {cutRoom} from './cut-room.mjs?v=brand-preview-2';
-import {restoreEdit,brandSettings,overlaySpans,focusCorrection,titleSequence} from './edit-session.mjs?v=titles-17';
+import {restoreEdit,brandSettings,overlaySpans,focusCorrection,titleSequence} from './edit-session.mjs?v=cta-scale17';
 const $=id=>document.getElementById(id);
 let macFonts=[],brandLogo=null,logoFile=null,logoImage=null;
 for(const role of ['hook','banner'])fontOptions($(role+'Font'),[],true);
@@ -62,6 +62,10 @@ function fillControls(values){
     if(el.type==='checkbox')el.checked=value;
     else el.value=id==='subscribeStyle'&&value==='brandvideo'?'both':value;
   }
+  updateSubscribeSizes();
+}
+function updateSubscribeSizes(){
+  for(const id of ['stickerSize','badgeSize'])$(id+'Value').value=$(id).value+'%';
 }
 function showTracks(){
   $('timelineClearCrop').hidden=!regions.crop;
@@ -202,7 +206,7 @@ async function act(fn,importMessage=''){
 function settings(){
   const s={...regions,focusOverrides:[...focusOverrides]};
   for(const id of ['hook','banner','watermark','grade','framing','resolution','captionEngine','captionPreset','captionPosition','hostSide','subscribeStyle','topic','profile','market'])s[id]=$(id).value;
-  for(const id of ['trimIn','trimOut','hookSeconds','removalStart','removalEnd','musicVolume','musicStartOffset','position'])s[id]=Number($(id).value);
+  for(const id of ['stickerSize','badgeSize','trimIn','trimOut','hookSeconds','removalStart','removalEnd','musicVolume','musicStartOffset','position'])s[id]=Number($(id).value);
   for(const id of ['mute','replaceMusic','sharpen','aiFill','captions','muteVoice','smartCrop','duckMusic','bannerLow'])s[id]=$(id).checked;
   for(const key of ['hook','banner']){
     s[key+'Enabled']=$(key+'Enabled').checked;for(const style of ['Bold','Italic'])s[key+style]=$(key+style).checked;s[key+'Font']=$(key+'Font').value;s[key+'Color']=$(key+'Color').value;
@@ -494,6 +498,16 @@ $('playSwitch').onclick=()=>act(async()=>{
   const position=Math.max(edit.trimIn,next.from-1);
   $('position').value=next.from;await renderEdit('preview',{...edit,position});
 });
+for(const [id,key,label] of [['stickerSize','sticker','Subscribe sticker'],['badgeSize','badge','Closing badge']]){
+  $(id).oninput=updateSubscribeSizes;
+  $(id).onchange=()=>act(async()=>{
+    const span=overlaySpans(settings(),duration).find(item=>item.label===label);
+    if(!span){status(label+' size saved. Enable the overlay to preview it.');return;}
+    const range=room.resolvedLayers()[key]||span;
+    $('position').value=range.start+Math.min(1.4,(range.end-range.start)/2);
+    await showFrame();
+  });
+}
 $('previewSubscribe').onclick=()=>act(async()=>{
   const edit=settings(),total=Math.min(edit.trimOut||duration,duration)-edit.trimIn;
   if(edit.subscribeStyle==='off')throw Error('Choose a like and subscribe style first.');
@@ -725,7 +739,7 @@ $('openPortable').onchange=()=>act(async()=>{
 });
 async function ensureFinishing(){
   await syncTimeline();if(linked())return;
-  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=sticker-17';
+  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=cta-scale17';
   const limit=Date.now()+120000;
   while(!linked()){
     operation?.signal.throwIfAborted();
@@ -866,7 +880,7 @@ $('finishDialog').addEventListener('cancel',e=>{e.preventDefault();$('finishFram
 $('phoneReview').onclick=()=>act(async()=>{await ensureFinishing();$('finishDialog').showModal();linked().showPhone();});
 $('finish').onclick=()=>act(async()=>{
   await syncTimeline();$('finishDialog').showModal();
-  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=sticker-17';
+  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=cta-scale17';
 });
 async function syncTimeline(){
   const snapshot=settings();delete snapshot.position;
@@ -925,7 +939,7 @@ async function syncTimeline(){
     if(edit.watermark.trim())visual('watermark','Watermark',edit.trimIn,end,{words:edit.watermark,size:4.2,x:.87,y:.93,opacity:edit.watermarkOpacity,stroke:0,shadow:0});
     for(const span of overlaySpans(edit,duration)){
       const sticker=span.label==='Subscribe sticker',badge=span.label==='Closing badge';if(!sticker&&!badge)continue;
-      visual(sticker?'sticker':'badge',span.label,span.start,span.end,{shape:sticker?'sticker':'badge',x:.5,y:sticker?.26:.772});
+      visual(sticker?'sticker':'badge',span.label,span.start,span.end,{shape:sticker?'sticker':'badge',brandScale:(sticker?edit.stickerSize:edit.badgeSize)/100,x:.5,y:sticker?.26:.772});
     }
   }
   const base=loaded&&room.project().media.base;
@@ -1157,7 +1171,7 @@ $('logoRemove').onclick=()=>act(async()=>{
 $('sharedSelect').onchange=sharedFields;
 $('loadShared').onclick=()=>act(async()=>{
   await syncTimeline();
-  if(!linked()&&!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=sticker-17';
+  if(!linked()&&!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=cta-scale17';
   if(linked())sharedFields();
 });
 $('applyShared').onclick=()=>act(async()=>{
