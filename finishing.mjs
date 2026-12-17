@@ -380,27 +380,18 @@ function grade(l) {
 }
 const art={};
 async function loadArt(){
-  await Promise.all(['subscribe','thumb','closing-badge'].map(async key=>{
-    if(art[key])return;const image=new Image();image.src='./artwork/'+key+'.png';await image.decode();art[key]=image;
+  await Promise.all(['subscribe','closing-badge'].map(async key=>{
+    if(art[key])return;const image=new Image();image.src='./artwork/'+key+'.png?v=badge-17';await image.decode();art[key]=image;
   }));
 }
 function drawSubscribe(l,w,h,t){
   const unit=Math.min(w,h)/1080,sticker=l.shape==='sticker',image=art[sticker?'subscribe':'closing-badge'];
   if(!image)return;
-  const width=(sticker?940:783)*unit,height=width*image.height/image.width;
-  let x=-l.x*width,y=-l.y*height;
-  if(sticker){
-    const a=clamp(t/.45,0,1)-1,leave=clamp((t-l.length+.4)/.35,0,1);
-    x+=(w+width)*.5*(-2.70158*a**3-1.70158*a*a)-(w/2+width/2+40)*leave**2;
-    ctx.drawImage(image,x,y,width,height);
-    if(t>.3){
-      const p=clamp((t-.3)/.35,0,1)-1,size=180*unit*(1+2.70158*p**3+1.70158*p*p)*(1-leave);
-      ctx.translate(x+45*unit,y+height/2);ctx.rotate(t>.75&&t<1.9?.32*Math.sin(2*Math.PI*5*(t-.75))*Math.exp(-1.4*(t-.75)):0);
-      ctx.drawImage(art.thumb,-size/2,-size/2,size,size);
-    }
-  }else{
-    ctx.globalAlpha*=clamp(t/.2,0,1);ctx.drawImage(image,x,y,width,height);
-  }
+  const width=(sticker?620:680)*unit,height=width*image.height/image.width;
+  const fade=Math.min(.22,l.length/3);
+  const rise=sticker?32*unit*Math.max(0,1-t/fade)**2:0;
+  ctx.globalAlpha*=clamp(Math.min(t,l.length-t)/fade,0,1);
+  ctx.drawImage(image,-l.x*width,-l.y*height+rise,width,height);
 }
 function draw(pictureOnly=false) {
   const w = screen.width,
@@ -485,8 +476,8 @@ $('phoneCheck').onclick=()=>{
     let width,height;
     if(l.shape){
       const unit=Math.min(w,h)/1080;
-      width=(l.shape==='host'?180:l.shape==='badge'?783:940)*unit;
-      height=l.shape==='host'?width:l.shape==='badge'?width*168/870:width*118/940;
+      width=(l.shape==='host'?180:l.shape==='badge'?680:620)*unit;
+      height=l.shape==='host'?width:l.shape==='badge'?width*116/760:width*122/730;
     }else{
       ctx.save();ctx.font=(l.italic?'italic ':'')+(l.bold===false?'':'bold ')+(w*l.size/100)+'px '+JSON.stringify(l.font);
       const lines=l.words.split('\n');width=Math.min(.96*w,Math.max(...lines.map(t=>ctx.measureText(t).width)));height=lines.length*w*.012*l.size;ctx.restore();

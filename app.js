@@ -215,16 +215,28 @@ function settings(){
   s.watermarkOpacity=Number($('watermarkOpacity').value);s.removalEnabled=removalApplied;
   return s;
 }
+let cleanFrameKey='',cleanFrameURL='',logoRevision=0;
 async function showFrame(at=Number($('position').value),raw=false,source=false){
   if(mode==='shotCrop'){mode='';anchor=null;$('rectangle').hidden=true;}
   $('logoHandle').hidden=true;$('logoLive').hidden=true;$('layerHandle').hidden=true;layout.close();resetComparison();
   updateTimeline();
   const shared=!raw&&!source&&linked();
   if(shared)await syncTimeline();
-  const frame=shared?await shared.frame(at-settings().trimIn):await (await post(raw?'/raw-frame':source?'/frame':'/layout-frame',{...settings(),...room?.renderFields(),brandLogo:null,position:at,...(raw?room.rawAt(at):{})})).blob();
+  const edit={...settings(),...room?.renderFields(),brandLogo:null,position:at,...(raw?room.rawAt(at):{})};
+  delete edit.postText;delete edit.brandLogo;
+  // The watermark is a separate canvas. Reuse the underlying edited still while positioning it.
+  const key=shared||raw||source?'':JSON.stringify([assetRevision,edit]);
+  if(!key||key!==cleanFrameKey||cleanFrameURL!==frameURL||$('frame').src!==frameURL){
+    const frame=shared?await shared.frame(at-edit.trimIn):await (await post(raw?'/raw-frame':source?'/frame':'/layout-frame',edit)).blob();
+    if(frameURL)URL.revokeObjectURL(frameURL);
+    frameURL=URL.createObjectURL(frame);
+    $('frame').src=frameURL;await $('frame').decode();
+    cleanFrameKey=key;cleanFrameURL=frameURL;
+  }
   $('player').pause();$('player').hidden=true;$('empty').hidden=true;
-  if(frameURL)URL.revokeObjectURL(frameURL);frameURL=URL.createObjectURL(frame);
-  $('frame').dataset.view=raw||source?'Source frame':'Edited frame';$('frame').src=frameURL;await $('frame').decode();$('surface').hidden=false;fit();if(!raw&&!source){
+  $('frame').dataset.view=raw||source?'Source frame':'Edited frame';
+  $('surface').hidden=false;fit();
+  if(!raw&&!source){
     const visible=brandLogo&&at>=(brandLogo.from??0)&&at<(brandLogo.until??Infinity);
     if(!shared&&visible)drawBrandLogo(brandLogo);
     paintLogoHandle(visible?brandLogo:shared?.logoInfo?.());
@@ -508,7 +520,7 @@ async function renderEdit(name,edit,autoplay=true,playWhenReady=autoplay){
   edit={...edit,...(edit.original?{}:room.renderFields()),proxy:name==='preview' && autoplay && !edit.original};
   const markdown=edit.postText;
   delete edit.postText;
-  const cacheKey=JSON.stringify([assetRevision,edit]);
+  const cacheKey=JSON.stringify([assetRevision,logoRevision,edit]);
   const shared=!edit.fullTimeline&&!edit.original&&['preview','export'].includes(name)&&linked();
   let blob=name==='preview'&&!shared?previewCache.get(cacheKey):null;
   let captionNote='';
@@ -713,7 +725,7 @@ $('openPortable').onchange=()=>act(async()=>{
 });
 async function ensureFinishing(){
   await syncTimeline();if(linked())return;
-  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=titles-17';
+  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=badge-17';
   const limit=Date.now()+120000;
   while(!linked()){
     operation?.signal.throwIfAborted();
@@ -800,7 +812,7 @@ room=cutRoom({ephemeralPost:()=>internalDraft,$,act,post,request,status,settings
   async relinkAttachment(role,file){
     if(file)await request('/file?'+new URLSearchParams({role,ext:file.name.split('.').pop().toLowerCase()}),{method:'POST',body:file});
     else await post('/clear',{role});
-    if(role==='logo'){logoFile=file;logoImage?.close();logoImage=file?await createImageBitmap(file):null;assetRevision++;return;}
+    if(role==='logo'){logoFile=file;logoImage?.close();logoImage=file?await createImageBitmap(file):null;logoRevision++;return;}
     $(role).value='';
     if(role==='host'){currentHost=file;$('hostName').textContent=file?.name||'';}else currentMusic=file;
     assetRevision++;
@@ -854,11 +866,11 @@ $('finishDialog').addEventListener('cancel',e=>{e.preventDefault();$('finishFram
 $('phoneReview').onclick=()=>act(async()=>{await ensureFinishing();$('finishDialog').showModal();linked().showPhone();});
 $('finish').onclick=()=>act(async()=>{
   await syncTimeline();$('finishDialog').showModal();
-  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=titles-17';
+  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=badge-17';
 });
 async function syncTimeline(){
   const snapshot=settings();delete snapshot.position;
-  const key=JSON.stringify([assetRevision,snapshot,room.project()]);
+  const key=JSON.stringify([assetRevision,logoRevision,snapshot,room.project()]);
   if(key===finishingKey)return;
   const titles=[],visuals=[],shots=[];let video=null,music=null;
   if(loaded){
@@ -909,7 +921,7 @@ async function syncTimeline(){
       const blob=currentHost||await(await post('/finish-host',{defaultHost:true})).blob();
       visual('host','Host',edit.trimIn,end,{file:blob,assetKey:'host:'+assetRevision,shape:'host',gain:0,x:edit.hostSide==='right'?.96:.04,y:.93});
     }
-    if(brandLogo&&logoFile)visual('brandLogo',logoFile.name,brandLogo.from??edit.trimIn,brandLogo.until??end,{...brandLogo,file:logoFile,assetKey:'brandLogo:'+assetRevision});
+    if(brandLogo&&logoFile)visual('brandLogo',logoFile.name,brandLogo.from??edit.trimIn,brandLogo.until??end,{...brandLogo,file:logoFile,assetKey:'brandLogo:'+logoRevision});
     if(edit.watermark.trim())visual('watermark','Watermark',edit.trimIn,end,{words:edit.watermark,size:4.2,x:.87,y:.93,opacity:edit.watermarkOpacity,stroke:0,shadow:0});
     for(const span of overlaySpans(edit,duration)){
       const sticker=span.label==='Subscribe sticker',badge=span.label==='Closing badge';if(!sticker&&!badge)continue;
@@ -1028,8 +1040,11 @@ function logoProgress(value,message){
 }
 function drawBrandLogo(info){
   const canvas=$('logoLive'),frame=$('frame');
-  canvas.width=frame.naturalWidth;canvas.height=frame.naturalHeight;
+  const ratio=Math.min(1,1280/Math.max(frame.naturalWidth,frame.naturalHeight));
+  const width=Math.round(frame.naturalWidth*ratio),height=Math.round(frame.naturalHeight*ratio);
+  if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
   const context=canvas.getContext('2d');
+  context.clearRect(0,0,width,height);
   const scale=info.scale*Math.min(canvas.width/logoImage.width,canvas.height/logoImage.height);
   const w=logoImage.width*scale,h=logoImage.height*scale;
   context.globalAlpha=info.opacity;
@@ -1045,7 +1060,7 @@ async function applyBrandLogo(record){
   linked()?.removeLogo?.();
   logoImage?.close();logoImage=image;logoFile=record.file;
   brandLogo={from:brandLogo?.from,until:brandLogo?.until,name:record.file.name,libraryId:record.id,aspect:image.width/image.height,x:.88,y:.9,scale:.16,opacity:.34,...record.placement};
-  assetRevision++;mode='';sharedFields();
+  logoRevision++;mode='';sharedFields();
   logoProgress(80,'Rendering the edited frame…');
   await showFrame();
   clearLogoProgress();
@@ -1102,18 +1117,28 @@ $('logoHandle').onpointerdown=e=>{
   e.stopPropagation();e.preventDefault();
   const box=$('logoHandle'),r=surface.getBoundingClientRect(),canvas=$('logoLive'),resize=e.target===$('logoGrip');
   const cx=r.left+l.x*r.width,cy=r.top+l.y*r.height,initial=Math.max(1,Math.hypot(e.clientX-cx,e.clientY-cy));
-  canvas.width=Math.max(1,Math.round(r.width*devicePixelRatio));canvas.height=Math.max(1,Math.round(r.height*devicePixelRatio));
-  let fields={};
+  if(api){
+    canvas.width=Math.max(1,Math.round(r.width*devicePixelRatio));
+    canvas.height=Math.max(1,Math.round(r.height*devicePixelRatio));
+  }
+  let fields={},paintRequest;
   const move=ev=>{
     if(ev.pointerId!==e.pointerId)return;
     const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
     fields=resize?{scale:clamp(l.scale*Math.hypot(ev.clientX-cx,ev.clientY-cy)/initial,.05,4)}:
       {x:clamp(l.x+(ev.clientX-e.clientX)/r.width,0,1),y:clamp(l.y+(ev.clientY-e.clientY)/r.height,0,1)};
-    if(brandLogo&&!api)drawBrandLogo({...l,...fields});else api.drawLogoPlacement(canvas,brandLogo?api.list().find(row=>row.name===brandLogo.name)?.id:l.id,fields);canvas.hidden=false;paintLogoHandle({...l,...fields});
+    if(paintRequest)return;
+    paintRequest=requestAnimationFrame(()=>{
+      paintRequest=null;
+      if(brandLogo&&!api)drawBrandLogo({...l,...fields});
+      else api.drawLogoPlacement(canvas,brandLogo?api.list().find(row=>row.name===brandLogo.name)?.id:l.id,fields);
+      canvas.hidden=false;paintLogoHandle({...l,...fields});
+    });
   };
   function end(ev){
     if(ev.pointerId!==e.pointerId)return;
     window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",end);window.removeEventListener("pointercancel",end);
+    cancelAnimationFrame(paintRequest);
     canvas.hidden=true;if(brandLogo&&!api)drawBrandLogo(l);paintLogoHandle(l);
     if(ev.type==='pointerup'&&Object.keys(fields).length)act(()=>commitLogoPlacement(fields));
   }
@@ -1125,14 +1150,14 @@ for(const [suffix,key] of Object.entries(logoProps)){
   input.onchange=()=>act(()=>commitLogoPlacement({[key]:Number(input.value)/100}));
 }
 $('logoRemove').onclick=()=>act(async()=>{
-  if(brandLogo){await post('/clear',{role:'logo'});brandLogo=null;logoFile=null;logoImage?.close();logoImage=null;assetRevision++;}
+  if(brandLogo){await post('/clear',{role:'logo'});brandLogo=null;logoFile=null;logoImage?.close();logoImage=null;logoRevision++;}
   else linked()?.removeLogo();
   $('logoProgress').hidden=true;$('logoPercent').textContent='';$('logoMessage').textContent='Logo removed from this edit.';sharedFields();await showFrame();status('Logo removed from this edit. It is still saved in Brand.');
 });
 $('sharedSelect').onchange=sharedFields;
 $('loadShared').onclick=()=>act(async()=>{
   await syncTimeline();
-  if(!linked()&&!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=titles-17';
+  if(!linked()&&!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=badge-17';
   if(linked())sharedFields();
 });
 $('applyShared').onclick=()=>act(async()=>{

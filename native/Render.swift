@@ -184,6 +184,7 @@ enum Renderer {
         try FileManager.default.createDirectory(at:work,withIntermediateDirectories:true)
         defer { try? FileManager.default.removeItem(at:work) }
         var args=["-nostdin","-v","error","-ss",stamp(start),"-protocol_whitelist","file,pipe","-i",e.source]
+        if frame {args.insert(contentsOf:["-threads","2","-filter_complex_threads","2"],at:0)}
         var w=m.width,h=m.height, filters=["scale=\(w):\(h)","setsar=1"]
         var patch: (URL, Int, Int, Double, Double)?
         if let region=e.removal, e.removalEnabled != false {
