@@ -164,3 +164,10 @@ nav [data-tool=Script]::before{content:"✎"}
 #footageChoices{display:grid;gap:8px;min-width:0;overflow-wrap:anywhere}
 #storyArticles{width:100%;min-height:84px}
 #researchNote:not(:empty){border-left:3px solid var(--lav);padding-left:10px}
+nav [data-tool=Commentary]::before{content:"◉"}
+#commentControls,#commentLines,#commentOrder,#commentLines article{display:grid;gap:10px;min-width:0}
+#commentControls{padding:0;border:0}
+#commentLines article,#commentOrder>div{padding:10px;background:var(--raised);border:1px solid var(--edge);border-radius:8px;overflow-wrap:anywhere}
+#commentPlayer{width:100%;max-height:60vh}
+#commentStatus,#commentSource{overflow-wrap:anywhere}
+#commentLines textarea{min-height:92px}

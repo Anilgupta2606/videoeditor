@@ -36,7 +36,7 @@ With Tailscale signed in, run `node enable-mobile.mjs` in the Studio repository 
 | A video from a HEART project | Select the video. Studio checks Downloads and folders under Movies/AI Videos for an exact content match before loading a sidecar. If automatic matching is ambiguous, open the Markdown yourself. |
 | A public Reel or YouTube link | Paste the link under **Import from a link** and click **Import link**. The Mac needs yt-dlp. If the platform restricts the download, import your local copy. |
 
-Studio keeps existing hook and banner text from an imported publishing document. HEART AI handles new title pairs, translation, suggested opening text and publishing drafts through Apple Private Cloud. If HEART cannot supply grounded text, retry or write your own. Studio does not switch to a local text generator.
+Studio keeps existing hook and banner text from an imported publishing document. HEART AI handles new title pairs, translation, suggested opening text and publishing drafts. Public originals use the same writer sequence as /clip pick. If HEART cannot supply grounded text, retry or write your own. Studio does not switch to a local text generator.
 
 A generated draft appears in the **YouTube** tab. Studio keeps the generated Markdown out of browser autosave. **Save post.md** downloads it explicitly. **Save edits** can also include the publishing text in your project file.
 
@@ -156,7 +156,7 @@ Finishing renders the canvas at each requested frame time, mixes audio offline, 
 
 ### English publishing suggestions and preview placement
 
-The Mac extracts speech and text. HEART AI translates non-English observations and writes English publishing text using Apple Private Cloud. If it is unavailable, retry later or supply your own text. An explicitly imported post.md keeps its original wording.
+The Mac extracts speech and text. HEART AI translates non-English observations and writes English publishing text through HEART. If it is unavailable, retry later or supply your own text. An explicitly imported post.md keeps its original wording.
 
 The monitor opens on an **Edited frame**. Picture changes including Sharpen and Full HD refresh that frame and apply to the export. Full HD changes the output dimensions; the monitor scales it to fit the available space. Crop and removal selection use the original source coordinates.
 
@@ -248,7 +248,18 @@ Choose **Slide left**, **Rise** or **Cut**. Click **Preview next switch** to pla
 
 **AI recreation from evidence** uses the same checks and labels the prompts as recreations. Generated imagery can differ from the original. Use the separate checkbox for a commentator in a corner or split screen. Presenter gestures are production directions. Each clip includes a performance cue, dialogue and original timestamps. Edit the opening hook or final question under **Edit clip**. Edits after review are marked. Download the Markdown script to keep source links, excerpts and original ranges.
 
-**Privacy and processing** — The public topic goes to search providers. Mac media tools sample frames and transcribe available speech. Only HEART AI writes scripts, opening hooks and banners, using Apple Private Cloud. It receives extracted observations and source excerpts. The optional public YouTube check sends the video ID and selected times to Gemini through HEART. It never uploads your local video to Gemini. Keep the Mac and HEART helper running.
+**Privacy and processing** — The public topic goes to search providers. Mac media tools sample frames, read text and transcribe speech. HEART uses **Reports — writers** for public scripts, hooks, banners and commentary, **Shorts — checkers** for script verification, and the cloud entries in **Reading pictures** for sampled public frames. Change their order in HEART settings. Missing or invalid responses can trigger the next configured provider. Studio rejects an unsupported draft. A public YouTube check can additionally send the video ID and times to Gemini. Keep both helpers running.
+
+**Import settings** — For a public upload, tick **My next import is public** before importing, or **My next reference is public** for the Script tab. This permits cloud analysis of public frame samples, text and speech. Each checkbox applies to one import. Links reported public by the downloader also qualify. Keep private uploads unchecked. Private media uses HEART’s Apple Private Cloud writer with extracted observations, without a local writing fallback. Mixed or exported edits and private publishing documents stay on the private route.
+
+## Commentary — keep the original and add a presenter
+
+1. Import your original file or paste a link in **Import from a link**. Open **Commentary**. It uses the original source before editing. Set the start and end in seconds, or keep the full video (up to one hour).
+2. Select **Write commentary with HEART**. Check each spoken line against the footage. Edit the voice and appearance description and each line. The word counter helps you fit the available time. A partial final interval gets less dialogue.
+3. Copy each presenter prompt, or download them together as Markdown. Generate one **10-second talking presenter video with voice** per prompt in your video generator. Keep the face centred. Studio will crop the lower picture to 9:8.
+4. Select **Add presenter videos** and use **Earlier** or **Later** to line them up. You can use clips you already have without generating a script. The first clip starts at your selected start, then a new one appears every 10 seconds. The last stops at the end of the selected range. Studio does not loop missing dialogue.
+5. Set **Original sound** to 0% for presenter only, or keep 15% for quieter background sound. **Build split-screen preview** creates a 1080 × 1920 MP4. The original fits in the top half with padding when needed. The presenter fills the bottom half. Preview and download the MP4, or save your project before choosing **Open result in editor**. The result is one combined video. Keep the original files for later adjustments.
+
 
 ### Assemble externally generated clips
 

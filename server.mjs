@@ -1,3 +1,4 @@
+import {intervals,commentaryLines,combine,describePublic} from './bridge/commentary.mjs';
 import {heartWrite} from './bridge/heart-write.mjs';
 import {script,publicResults,trustedLinks,schedule,topicOf,research,rankVideos,startOf,windows} from './bridge/script.mjs';
 import {listMarks,readMark,saveMark} from './bridge/watermarks.mjs';
@@ -36,7 +37,7 @@ try{mobile=JSON.parse(fs.readFileSync(path.join(root,'.build/mobile.json'),'utf8
 catch(e){if(e.code!=='ENOENT')console.warn('Mobile configuration unavailable.');}
 const assets={'/':'index.html','/index.html':'index.html','/edit-session.mjs':'edit-session.mjs','/app.js':'app.js','/studio.css':'studio.css','/feature-help.css':'feature-help.css','/feature-help.mjs':'feature-help.mjs'};
 for(const ext of ['html','css','mjs'])assets['/finishing.'+ext]='finishing.'+ext;
-for(const name of ['script-tab','sequence','cut-room','titles','title-fonts','offline-mix','shared-layers','portable','phone-guides','shorts-tab','logo-watermark'])assets['/'+name+'.mjs']=name+'.mjs';
+for(const name of ['commentary-tab','script-tab','sequence','cut-room','titles','title-fonts','offline-mix','shared-layers','portable','phone-guides','shorts-tab','logo-watermark'])assets['/'+name+'.mjs']=name+'.mjs';
 for(const name of fs.readdirSync(path.join(root,'fonts')).filter(name=>name.endsWith('.ttf')))assets['/fonts/'+name]='fonts/'+name;
 let fontCatalog;
 for(const name of ['subscribe','thumb','closing-badge'])assets['/artwork/'+name+'.png']='artwork/'+name+'.png';
@@ -48,14 +49,14 @@ const base=fs.mkdtempSync(path.join(os.tmpdir(),'heart-web-studio-'));
 const sessions=new Map();
 let rendering=false;
 const defaults={hookFont:"Classic",bannerFont:"Classic",hookBold:true,bannerBold:true,hookItalic:false,bannerItalic:false,hookColor:"#ffffff",bannerColor:"#ffffff",subscribeStyle:"off",smartCrop:false,duckMusic:false,hostSide:'left',bannerLow:false,source:'',host:'',music:'',hook:'',banner:'',watermark:'',hookSeconds:3,trimIn:0,trimOut:0,musicVolume:.35,musicStartOffset:0,mute:false,replaceMusic:false,sharpen:false,grade:'Original',framing:'Original',resolution:'Source',removalStart:0,removalEnd:0,removalEnabled:false,watermarkOpacity:.32};
-const roles={logo:['png'],portrait:['jpg','jpeg','png','webp'],cutaway:['mp4','mov','m4v','mkv','webm'],source:['mp4','mov','m4v','mkv','webm'],host:['png','jpg','jpeg','webp','mp4','mov'],music:['wav','mp3','m4a','aac','flac','ogg']};
+const roles={presenter:['mp4','mov','m4v','mkv','webm'],logo:['png'],portrait:['jpg','jpeg','png','webp'],cutaway:['mp4','mov','m4v','mkv','webm'],source:['mp4','mov','m4v','mkv','webm'],host:['png','jpg','jpeg','webp','mp4','mov'],music:['wav','mp3','m4a','aac','flac','ogg']};
 const mime='application/json';
 const invocation=async(s,...args)=>{s.abort.signal.throwIfAborted();const pending=run(worker,args,{encoding:'buffer',maxBuffer:16*1024*1024,env:{...process.env,STUDIO_WEB:'1'}});
   return trackJob(s,pending).catch(e=>{throw Error(s.cancelled?'Cancelled.':String(e.stderr || 'Renderer unavailable').slice(-500));});
 };
 const nonLatin=text=>Array.from(text).some(c=>/\p{L}/u.test(c)&&!/\p{Script=Latin}/u.test(c));
-async function translateEnglish(s,text){
-  const result=await heartWrite('translate',{text},s.abort.signal);
+async function translateEnglish(s,text,share=false){
+  const result=await heartWrite('translate',{text},s.abort.signal,share);
   if(!result.text?.trim()||nonLatin(result.text))throw Error('HEART could not translate this passage.');
   return result.text.trim();
 }
@@ -160,10 +161,17 @@ function clearAssets(s){
 function rememberReference(s,file,info,url=''){
   if(!Number.isFinite(info.duration)||info.duration>3600)throw Error('Use a reference up to one hour long.');
   if(s.reference)fs.rmSync(s.reference.file,{force:true});
-  s.reference={file,info,url,id:randomUUID()};
+  s.reference={file,info,url,publicSource:info.publicSource,id:randomUUID()};
   return {id:s.reference.id,duration:info.duration};
 }
+function publicOriginal(s){
+  if(s.draftOnly)return s.publicSource===true;
+  const base=s.library?.get('base');
+  return base?.file===s.files.source&&base?.publicSource===true;
+}
 function resetAnalysis(s){
+  for(const clip of s.presenters?.values()||[])fs.rmSync(clip.file,{force:true});
+  s.presenters=new Map();
   for(const item of s.library?.values()||[])fs.rmSync(item.file,{force:true});
   fs.rmSync(path.join(s.dir,'shot-cache'),{recursive:true,force:true});s.library=new Map();s.sequenceKey=null;
   clearAssets(s);
@@ -205,7 +213,7 @@ http.createServer(async(req,res)=>{
       const id=randomUUID(),dir=path.join(base,id);
       fs.mkdirSync(dir);const file=path.join(dir,'source'+path.extname(s.files.source));
       try{fs.linkSync(s.files.source,file);}catch(e){fs.rmSync(dir,{recursive:true,force:true});throw e;}
-      sessions.set(id,{id,dir,files:{source:file},media:s.media,used:Date.now(),draftOnly:true});
+      sessions.set(id,{id,dir,files:{source:file},media:s.media,used:Date.now(),draftOnly:true,publicSource:publicOriginal(s)});
       return reply(200,{id});
     }
     if(s.draftOnly&&route==='/release-draft'&&req.method==='POST'){
@@ -297,10 +305,19 @@ http.createServer(async(req,res)=>{
           await pipeline(req,new Transform({transform(chunk,enc,cb){size+=chunk.length;cb(size>(['portrait','logo'].includes(role)?16*1024**2:4*1024**3)?Error('File exceeds the upload limit.'):null,chunk);}}),fs.createWriteStream(dest,{flags:'wx'}),{signal:s.abort.signal});
           const draft={...defaults,source:dest};
           let info={};
-          if(role==='source'||role==='cutaway'){
+          if(role==='source'||role==='cutaway'||role==='presenter'){
             const cfg=path.join(s.dir,'probe.json');fs.writeFileSync(cfg,JSON.stringify(draft));
             info=JSON.parse((await invocation(s,'info',cfg)).stdout);
           }
+          if(role==='presenter'){
+            const key=url.searchParams.get('key');
+            if(!s.presenters||!/^part-\d{1,3}$/.test(key)||!info.audio)throw Error('Choose a presenter video with recorded commentary audio.');
+            const old=s.presenters.get(key);
+            s.presenters.set(key,{file:dest,info});
+            if(old)fs.rmSync(old.file,{force:true});
+            return reply(200,info);
+          }
+          if(role==='source')info.publicSource=url.searchParams.get('public')==='1';
           if(role==='source'&&url.searchParams.get('reference')==='1'){
             s.abort.signal.throwIfAborted();
             return reply(200,rememberReference(s,dest,info));
@@ -318,11 +335,29 @@ http.createServer(async(req,res)=>{
             return reply(200,info);
           }
           if(s.files[role]) fs.rmSync(s.files[role],{force:true});
-          if(role==='source'){info.hasDefaultHost=await defaultHost(s);resetAnalysis(s);s.library.set('base',{file:dest,info});s.media=info;}
+          if(role==='source'){info.hasDefaultHost=await defaultHost(s);resetAnalysis(s);s.library.set('base',{file:dest,info,publicSource:info.publicSource});s.media=info;}
           s.files[role]=dest;s.state='idle';return reply(200,info);
         }catch(e){fs.rmSync(dest,{force:true});throw e;}
       }
       const opts=await json(req);s.abort.signal.throwIfAborted();
+      if(route==='/commentary-lines'||route==='/commentary-render'){
+        const base=s.library?.get('base');
+        if(!base)throw Error('Import the original video first.');
+        const ranges=intervals(base.info.duration,opts.start,opts.end);
+        if(route==='/commentary-lines'){
+          if(!base.shortAnalysis)base.shortAnalysis=base.file===s.files.source?await inspectMedia(s,'source'):await analyze(root,s,base.file,base.info,invocation);
+          return reply(200,await commentaryLines(s,base,base.shortAnalysis,ranges,invocation));
+        }
+        if(opts.count!==ranges.length)throw Error('Match the number of presenter clips to the selected range.');
+        const clips=ranges.map((_,i)=>s.presenters.get('part-'+i));
+        const dir=fs.mkdtempSync(path.join(s.dir,'commentary-'));
+        try{
+          const output=await combine(s,base,ranges,clips,opts.gain,dir);
+          res.writeHead(200,{'content-type':'video/mp4','content-length':fs.statSync(output).size});
+          await pipeline(fs.createReadStream(output),res,{signal:s.abort.signal});
+        }finally{fs.rmSync(dir,{recursive:true,force:true});}
+        return;
+      }
       if(route==='/script-clear'){
         if(s.reference?.id===opts.referenceId){
           fs.rmSync(s.reference.file,{force:true});
@@ -356,7 +391,8 @@ http.createServer(async(req,res)=>{
         if(!Number.isFinite(start)||start<0||start+opts.seconds>base.info.duration)throw Error('Choose a start that leaves enough source footage.');
         const times=plan.flatMap(p=>[.3,2.5,5,7.5,9.6].map(t=>start+p.start+t));
         const frames=JSON.parse((await invocation(s,'vision',base.file,JSON.stringify(times))).stdout);
-        const footage=windows(plan,data,start,frames);
+        const seen=opts.publicWatch===true?null:await describePublic(s,base,intervals(base.info.duration,start,start+opts.seconds));
+        const footage=windows(plan,data,start,frames,seen);
         if(opts.publicWatch===true){
           if(!base.url||!base.url.startsWith('https://www.youtube.com/'))throw Error('Extra visual check requires an imported public YouTube link. Uncheck it for other footage.');
           const response=await fetch('http://127.0.0.1:8899/studio/watch-public',{method:'POST',redirect:'error',
@@ -367,8 +403,8 @@ http.createServer(async(req,res)=>{
           const {scenes}=await response.json();
           footage.forEach((window,i)=>window.seen=scenes[i]);
         }
-        const draft=await script(opts,s.abort.signal,{sources,footage,sourceURL:base.url||''});
-        return reply(200,{...draft,notes:data.notes});
+        const draft=await script(opts,s.abort.signal,{sources,footage,sourceURL:base.url||'',write:(task,input,signal)=>heartWrite(task,input,signal,base.publicSource)});
+        return reply(200,{...draft,notes:base.publicSource&&!seen&&!opts.publicWatch?[...data.notes,'Cloud vision unavailable. Used sampled labels, OCR and speech.']:data.notes});
       }
       if(['/face-find','/face-scan','/face-preview','/face-apply','/face-generate'].includes(route)){
         const draw=async(...args)=>(await import(heartModule('sdapi.mjs'))).draw(...args);
@@ -418,14 +454,15 @@ http.createServer(async(req,res)=>{
         if(!bin)throw Error('Install yt-dlp on the Mac to import video links.');
         const dest=path.join(s.dir,randomUUID()+'.mkv');
         try{
-          const job=run(bin,['--ignore-config','--js-runtimes','node:'+process.execPath,'--no-playlist','--no-progress','--no-cache-dir','--max-filesize','1G','--match-filter','!is_live & duration <=? 3600','-f','bv*+ba/b','--remux-video','mkv','--merge-output-format','mkv','--ffmpeg-location',fs.existsSync('/opt/homebrew/bin/ffmpeg')?'/opt/homebrew/bin':'/usr/local/bin','-o',dest.slice(0,-3)+'%(ext)s',link.url],{timeout:900000,maxBuffer:1024*1024});
-          await trackJob(s,job);
+          const job=run(bin,['--ignore-config','--js-runtimes','node:'+process.execPath,'--no-playlist','--no-progress','--no-cache-dir','--no-simulate','--print','after_move:%(availability)s','--max-filesize','1G','--match-filter','!is_live & duration <=? 3600','-f','bv*+ba/b','--remux-video','mkv','--merge-output-format','mkv','--ffmpeg-location',fs.existsSync('/opt/homebrew/bin/ffmpeg')?'/opt/homebrew/bin':'/usr/local/bin','-o',dest.slice(0,-3)+'%(ext)s',link.url],{timeout:900000,maxBuffer:1024*1024});
+          const download=await trackJob(s,job);
           if(!fs.existsSync(dest))throw Error('The video is unavailable or exceeds the import limit.');
           const cfg=path.join(s.dir,'probe.json');fs.writeFileSync(cfg,JSON.stringify({...defaults,source:dest}));
           const info=JSON.parse((await invocation(s,'info',cfg)).stdout);
           if(info.duration>3600)throw Error('The video exceeds the one-hour import limit.');
+          info.publicSource=download.stdout.trim()==='public'||opts.publicSource===true;
           if(opts.reference===true)return reply(200,{...rememberReference(s,dest,info,link.url),name:link.name});
-          if(s.files.source)fs.rmSync(s.files.source,{force:true});resetAnalysis(s);s.library.set('base',{file:dest,info,url:link.url});s.files.source=dest;s.media=info;s.state='idle';
+          if(s.files.source)fs.rmSync(s.files.source,{force:true});resetAnalysis(s);s.library.set('base',{file:dest,info,url:link.url,publicSource:info.publicSource});s.files.source=dest;s.media=info;s.state='idle';
           return reply(200,{...info,hasDefaultHost:await defaultHost(s),name:link.name});
         }catch(e){
           fs.rmSync(dest,{force:true});
@@ -460,13 +497,13 @@ http.createServer(async(req,res)=>{
         if(route==='/shot-grade'){
           const measured=await shotGrade(s,item.file,opts.at);
           try{
-            const ai=JSON.parse((await invocation(s,'shot-grade',JSON.stringify(measured))).stdout);
+            const ai=await heartWrite('grade',{measured,fields:'exposure -1 to 1, temperature -0.4 to 0.4, saturation 0.75 to 1.25, strength 0 to 1, reason'},s.abort.signal,item.publicSource);
             const bounds={exposure:[-1,1],temperature:[-.4,.4],saturation:[.75,1.25],strength:[0,1]};
             for(const [field,[min,max]] of Object.entries(bounds)){
               const value=Number(ai[field]);if(!String(ai[field]??'').trim()||!Number.isFinite(value)||value<min||value>max)throw Error('Invalid suggestion');
               ai[field]=value;
             }
-            return reply(200,{...ai,reason:'On-device suggestion: '+String(ai.reason).slice(0,300)});
+            return reply(200,{...ai,reason:'HEART suggestion: '+String(ai.reason).slice(0,300)});
           }catch(e){if(s.cancelled)throw e;return reply(200,measured);}
         }
         if(!item.transcript)item.transcript=await transcriptFor(root,s,item);
@@ -507,7 +544,7 @@ http.createServer(async(req,res)=>{
         let song=songs[0],why='Top song on this chart.';
         try{
           const prompt=JSON.stringify({topic:String(opts.topic || '').slice(0,400),songs:songs.map(({rank,title,artist})=>({rank,title,artist}))});
-          const picked=JSON.parse((await invocation(s,'music-pick',prompt)).stdout);
+          const picked=await heartWrite('music',{prompt,schema:'rank (number), why (string)'},s.abort.signal);
           const match=songs.find(row=>row.rank===Number(picked.rank));
           if(match){song=match;why=picked.why;}
         }catch(e){if(s.cancelled)throw e;}
@@ -532,8 +569,8 @@ http.createServer(async(req,res)=>{
         if(!base.shortAnalysis)base.shortAnalysis=await analyze(root,s,base.file,base.info,invocation);
         const result=await planShorts(base.shortAnalysis,opts.seconds,opts.count,opts.mode,async candidates=>{
           try{
-            const response=await invocation(s,'short-rank',JSON.stringify(candidates));
-            const order=JSON.parse(response.stdout).order;
+            const {order}=await heartWrite('rank',{candidates},s.abort.signal,base.publicSource);
+            if(Array.isArray(order))return order;
             return typeof order==='string'?order.split(',').map(x=>x.trim()).filter(x=>/^\d+$/.test(x)).map(Number):[];
           }catch(e){if(s.abort.signal.aborted)throw e;return [];}
         });
@@ -549,7 +586,7 @@ http.createServer(async(req,res)=>{
           const inside=row=>withinTrim(row.at,start,end);
           const observed=evidence({...data,frames:data.frames.filter(inside),transcript:data.transcript.filter(inside)});
           if(observed.visuals.length || observed.speech.length){
-            const ai=await heartWrite('opening',{observed,hook:edit.hook,banner:edit.banner},s.abort.signal);
+            const ai=await heartWrite('opening',{observed},s.abort.signal,!isExport&&publicOriginal(s));
             items.push(...openingSuggestions(ai,observed,start,end,isExport?edit.trimIn:0));
           }
         }catch(e){if(s.cancelled)throw e;}
@@ -570,13 +607,14 @@ http.createServer(async(req,res)=>{
           const text=rows.map(row=>row.text).join(' ');
           const [lang]=JSON.parse((await invocation(s,'language',JSON.stringify([text]))).stdout);
           if(nonLatin(text)||!['en','und'].includes(lang)){
-            const english=await translateEnglish(s,text);
+            const english=await translateEnglish(s,text,which==='source'&&publicOriginal(s));
             observed.speech=[{at:rows[0].at,text:english}];
             for(const row of observed.visuals)row.text='';
           }
         }
         const channel=await channelReference(opts.profile,s.abort.signal);
-        const draft=await publishingDraft(observed,(_,context)=>heartWrite('titles',context,s.abort.signal),Array.isArray(opts.previous)?opts.previous:[],channel?.videos||[]);
+        const share=which==='source'&&publicOriginal(s);
+        const draft=await publishingDraft(observed,(_,context)=>heartWrite('titles',share?{observations:context.observations}:context,s.abort.signal,share),Array.isArray(opts.previous)?opts.previous:[],channel?.videos||[]);
         return reply(200,{...draft,which,channel});
       }
       if(!['/layout-frame','/frame','/preview','/export','/mix-check'].includes(route)) return reply(404,{error:'Unknown operation.'});

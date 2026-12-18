@@ -119,13 +119,13 @@ export function startOf(data,seconds,topic){
   return scores.indexOf(Math.max(...scores));
 }
 
-export function windows(plan,data,start,frames){
-  return plan.map(({start:a,end:b})=>{
+export function windows(plan,data,start,frames,seen){
+  return plan.map(({start:a,end:b},i)=>{
     const from=start+a,to=start+b;
     const visuals=frames.filter(f=>f.at>=from&&f.at<to).map(f=>({at:f.at,labels:f.labels.slice(0,10),text:f.text.map(t=>t.value).join(' ').slice(0,150)})).filter(f=>f.labels.length||f.text);
     const speech=data.transcript.filter(c=>c.at>=from&&c.end<=to).slice(0,8).map(c=>({at:c.at,text:c.text.slice(0,180)}));
-    if(!visuals.length)throw Error('No usable visual evidence at '+from+'–'+to+'s. Select a clearer passage.');
-    return {from,to,visuals,speech,cuts:data.cuts.filter(t=>t>from&&t<to).slice(0,8)};
+    if(!visuals.length&&!seen?.[i])throw Error('No usable visual evidence at '+from+'–'+to+'s. Select a clearer passage.');
+    return {from,to,visuals,speech,...(seen?.[i]?{seen:seen[i]}:{}),cuts:data.cuts.filter(t=>t>from&&t<to).slice(0,8)};
   });
 }
 

@@ -24,7 +24,7 @@ Import a video, scrub to a frame, and adjust Picture, Titles, Brand or Sound. Pl
 
 For watermark removal, draw the source area, enter the time range and choose **Apply selected area and times**. An empty end time means the rest of the video. Use watermark opacity to adjust a new channel mark.
 
-The YouTube panel can format a Short, save a thumbnail, prepare publishing metadata and download post.md. On-device title and metadata generation require Apple Intelligence. Optional HEART AI review sends only the topic, hook, banner and duration through your Mac’s HEART helper and its private writer. It does not upload to YouTube.
+The YouTube panel can format a Short, save a thumbnail, prepare publishing metadata and download post.md. Public footage uses HEART’s configured model sequences for writing, checks and visual analysis. Private material uses Apple Private Cloud through the HEART helper. Studio does not publish to YouTube. See [Commentary and model settings](HELP.md) for the 10-second presenter workflow.
 
 For direct Instagram Reel and YouTube imports, install yt-dlp with Homebrew or in `.build/tools` as a Python virtual environment using `pip install 'yt-dlp[default]'` inside that environment. Choose **Import a video link**, paste a public Instagram Reel, YouTube video or Shorts URL, then click **Import link**. Instagram share parameters such as `?igsh=…` are stripped. If the platform restricts a download, use **Import video** with a local copy.
 
@@ -32,7 +32,7 @@ For direct Instagram Reel and YouTube imports, install yt-dlp with Homebrew or i
 
 In **Sound**, select a music file to mix or replace the original track. **Remove voice, keep background** separates vocals locally. **Caption original speech** burns timed subtitles into the preview and exported MP4 even if the original audio is muted or replaced. Install Homebrew whisper-cpp and run `./install-audio.sh` once for those two options. Vocal separation is approximate.
 
-**Suggest a chart song** checks the selected country’s Apple top songs chart and uses on-device AI to choose a match. If AI is unavailable it shows the chart leader. The recommendation links to the song; importing a music file is a separate action. These rankings measure Apple chart popularity.
+**Suggest a chart song** checks the selected country’s Apple top songs chart and uses HEART to choose a match. If AI is unavailable it shows the chart leader. The recommendation links to the song; importing a music file is a separate action. These rankings measure Apple chart popularity.
 
 The **Brand** panel keeps the six most recently selected host pictures in this browser. Click a thumbnail to apply it again.
 
@@ -60,7 +60,7 @@ Run the bridge tests with `node --test bridge/*.test.mjs`. With the updated loca
 
 ## Sequence editing
 
-Split at the playhead, drag numbered shots to reorder, delete sections, or import another video. Insert the new clip after a shot or cover its picture while retaining the original sound. **Use as cold open** moves the selected moment to the front. Sequence controls include speed, two-point zoom, per-shot exposure, temperature, saturation, grade strength, independent source/music gain and fades. Apple Intelligence can suggest a grade from sampled measurements. Compare at the playhead to inspect the result. The first clip sets the sequence canvas and cadence.
+Split at the playhead, drag numbered shots to reorder, delete sections, or import another video. Insert the new clip after a shot or cover its picture while retaining the original sound. **Use as cold open** moves the selected moment to the front. Sequence controls include speed, two-point zoom, per-shot exposure, temperature, saturation, grade strength, independent source/music gain and fades. HEART can suggest a grade from sampled measurements. Compare at the playhead to inspect the result. The first clip sets the sequence canvas and cadence.
 
 **Transcript** lets you transcribe a source, correct and retime cues, add a second language, apply a channel spelling dictionary, split or remove captions, export SRT, remove a spoken section, move it to the opening, or shorten a pause. **Layers** provides timing handles and placement. **Sound** measures source, dialogue, music and the export mix, including a draft mix before export.
 

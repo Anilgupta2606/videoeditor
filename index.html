@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Edit local videos, preview Shorts and prepare YouTube publishing details on your Mac."><link rel="icon" href="./artwork/studio-logo.svg" type="image/svg+xml"><title>HEART Studio</title><link rel="stylesheet" href="./studio.css?v=factual19"><link rel="stylesheet" href="./feature-help.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Edit local videos, preview Shorts and prepare YouTube publishing details on your Mac."><link rel="icon" href="./artwork/studio-logo.svg" type="image/svg+xml"><title>HEART Studio</title><link rel="stylesheet" href="./studio.css?v=commentary19"><link rel="stylesheet" href="./feature-help.css"></head>
 <body><header>
   <strong class="wordmark"><img class="studio-logo" src="./artwork/studio-logo.svg" alt="">HEART <span>Studio</span></strong>
   <div class="actions"><button id="phoneReview" disabled>Phone preview</button><button id="finish">Finishing timeline</button><button id="undoEdit" disabled>Undo</button><button id="redoEdit" disabled>Redo</button><a href="http://127.0.0.1:8899/" target="_blank" rel="noopener">HEART AI ↗</a><button id="cancel" hidden>Cancel</button><button id="export" class="primary" disabled>Export MP4 ↑</button></div>
@@ -8,6 +8,7 @@
 <nav aria-label="Editing tools"></nav>
 <section class="workspace" aria-label="Video workspace">
   <div class="line"><div><h1 id="title">Video workspace</h1><p id="mediaInfo">No media imported</p></div><label class="button import">＋ Import video<input id="source" type="file" multiple accept=".mp4,.mov,.m4v,.mkv,.webm,.md"></label></div>
+  <label><input type="checkbox" id="nextPublic"> My next import is public. Allow HEART’s configured cloud models to analyze sampled frames and speech.</label>
   <label class="button">Open portable project<input type="file" id="openPortable" accept=".heartstudio"></label>
   <div id="connectMac" hidden>
 <strong>Connect to your Mac to import and edit</strong>
@@ -27,7 +28,30 @@
 <div id="overlayTracks" aria-label="Overlay timing"></div><div class="timeline-footer"><span id="duration">0:00.0</span><button id="compare" disabled>Compare at playhead</button><button id="preview" disabled>▷ Play edited preview</button></div></div>
 <div id="exportFeedback" hidden><span id="exportStage" role="status"></span><progress id="exportBar" max="1" aria-labelledby="exportStage"></progress></div>
 <div class="messages"><p role="status" id="status">Connecting to your Mac…</p><a id="localEditor" href="http://127.0.0.1:8937/" hidden>Open Studio directly on this Mac</a><a id="downloadBundle" hidden download>Download video + post.md (ZIP)</a> <a id="download" hidden download="HEART Studio.mp4">Download edited MP4</a></div>
-</section><aside><div class="inspector-label">Inspector</div><section data-panel="Script" hidden>
+</section><aside><div class="inspector-label">Inspector</div><section data-panel="Commentary" hidden>
+<h2>Split-screen commentary</h2>
+<p>Use the original video in the editor. The top half keeps the picture. The lower half plays your presenter clips in order.</p>
+<label class="button" for="source">Import original video</label>
+<p id="commentSource">Import a video or use the editor’s link importer first.</p>
+<fieldset id="commentControls" disabled>
+<div class="pair"><label>Start (s)<input id="commentStart" type="number" min="0" step=".01" value="0"></label><label>End (s)<input id="commentEnd" type="number" min="0" step=".01"></label></div>
+<button id="commentAnalyze" class="primary">Write commentary with HEART</button>
+<label>Presenter and voice<input id="commentLook" maxlength="220" value="Adult presenter wearing a navy shirt and headset, clear conversational voice"></label>
+<div id="commentLines"></div>
+<button id="commentSave" hidden>Download presenter prompts</button>
+<h3>Presenter clips</h3>
+<p id="commentCount"></p>
+<label class="button">Add presenter videos<input type="file" id="commentFiles" accept="video/*,.mp4,.m4v,.mov,.mkv,.webm" multiple></label>
+<div id="commentOrder"></div>
+<label>Original sound <output id="commentVolume">15%</output><input id="commentGain" type="range" min="0" max="100" value="15"></label>
+<button id="commentRender" disabled>Build split-screen preview</button>
+<video id="commentPlayer" playsinline controls hidden></video>
+<a id="commentDownload" download="commentary.mp4" hidden>Download commentary MP4</a>
+<button id="commentOpen" hidden>Open result in editor</button>
+</fieldset>
+<p id="commentStatus" role="status"></p>
+</section>
+<section data-panel="Script" hidden>
 <h2>Documentary script</h2>
 <fieldset id="scriptControls" disabled>
 <label>Public topic<input id="storyTopic" maxlength="180" placeholder="Why Blood Falls runs red"></label>
@@ -36,6 +60,7 @@
 <details><summary>Additional public sources</summary><label>Up to four HTTPS article links, one per line<textarea id="storyArticles"></textarea></label></details>
 <button id="findFootage">Find public footage and articles</button>
 <div id="footageChoices"></div>
+<label><input type="checkbox" id="referencePublic"> My next reference is public. Allow HEART cloud models to analyze sampled frames and speech.</label>
 <label class="button">Upload reference video<input id="referenceFile" type="file" accept="video/*,.mp4,.mov,.m4v,.mkv,.webm"></label>
 <button id="referenceReset" hidden>Clear reference and use editor original</button>
 <label>Reference video link<input id="storyLink" type="url" placeholder="Instagram Reel or YouTube video URL"></label>
@@ -45,7 +70,7 @@
 <label><input type="checkbox" id="presenter"> AI commentator</label>
 <div id="presenterOptions" hidden><label>Commentator layout<select id="presenterLayout"><option value="corner">Bottom-right corner</option><option value="split">Split screen · footage above</option></select></label><label>Consistent appearance and voice<input id="presenterLook" maxlength="240" value="Adult presenter in a navy shirt and headset, warm, curious voice"></label></div>
 <button id="writeStory" class="primary">Research and write with HEART</button>
-<p>Only the public topic goes to search. HEART uses Apple Private Cloud for writing and review from timestamped observations and article excerpts. Check source rights before reuse.</p>
+<p>Only the public topic goes to search. Public footage uses HEART’s configured writers and checkers. Private footage uses Apple Private Cloud. Check source rights before reuse.</p>
 <p id="researchNote" role="status"></p>
 <div id="storyOutput" hidden>
 <p id="draftLabel"></p><button id="openEvidence">Open real cuts in Sequence</button>
@@ -129,4 +154,4 @@
 <button id="thumbnail">Capture at playhead</button><figure id="coverStill" hidden><img id="coverImage" alt="Captured thumbnail"><figcaption id="coverDetails"></figcaption></figure>
 <button id="downloadCover" disabled>Download JPEG</button></section>
 <section data-panel="YouTube" hidden><h2>Shorts publishing</h2><label>Open accompanying post.md<input id="postFile" type="file" accept=".md,text/markdown"></label><p id="postOrigin"></p><button id="short">Make a 9:16 Short</button><label>Channel reference<select id="profile"><option value="">Footage only</option><option value="anime">Anime</option><option value="mystery">Mystery</option></select></label><p id="channelInfo"></p><button id="postDraft">Draft title, description &amp; tags</button><textarea id="postText" rows="8" aria-label="Editable publishing draft"></textarea><button id="copyPost">Copy all post details</button><button id="savePost">Save post.md</button><button id="review">Review last export with HEART AI</button><p id="feedback"></p></section>
-</fieldset></aside></main><dialog id="finishDialog" style="padding:0;width:98vw;max-width:98vw;height:96vh;background:#17141b"><iframe title="Finishing timeline" style="width:100%;height:100%;border:0" allow="microphone" id="finishFrame"></iframe></dialog><noscript>Enable JavaScript to edit video.</noscript><script type="module" src="./app.js?v=factual19"></script><script type="module" src="./feature-help.mjs"></script></body></html>
+</fieldset></aside></main><dialog id="finishDialog" style="padding:0;width:98vw;max-width:98vw;height:96vh;background:#17141b"><iframe title="Finishing timeline" style="width:100%;height:100%;border:0" allow="microphone" id="finishFrame"></iframe></dialog><noscript>Enable JavaScript to edit video.</noscript><script type="module" src="./app.js?v=commentary19"></script><script type="module" src="./feature-help.mjs"></script></body></html>

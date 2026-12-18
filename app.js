@@ -1,3 +1,4 @@
+import {commentaryTab} from './commentary-tab.mjs';
 import {logoWatermark} from './logo-watermark.mjs?v=brand-preview-2';
 import {scriptTab} from './script-tab.mjs?v=factual19';
 import {shortsTab} from './shorts-tab.mjs';
@@ -172,6 +173,7 @@ function lock(value){
   $('cancel').textContent='Cancel';$('cancel').disabled=false;busy=value;document.body.classList.toggle('busy',busy);$('cancel').hidden=!value;
   for(const id of ['controls','phoneReview','export','preview','position','compare','timelineCrop','timelineClearCrop','shotCrop','clearShotCrop']) $(id).disabled=busy || !loaded;
   if(!busy && loaded){updateTimeline();room?.record();}
+  $('commentControls').disabled=busy||!loaded;
   $('scriptControls').disabled=busy||!session;
   $('shortControls').disabled=busy||!session;
   $('openPortable').disabled=busy||!session;
@@ -322,7 +324,7 @@ async function installSource(info,name,file=null,autoTitles=true){
     stopDraft();editedTitleFields.clear();
     brandLogo=null;logoFile=null;logoImage?.close();logoImage=null;
     $('logoMessage').textContent='';$('logoProgress').hidden=true;$('logoPercent').textContent='';
-    shorts.reset(info);story.sourceChanged(name,info.duration);
+    commentary.reset(name,info);shorts.reset(info);story.sourceChanged(name,info.duration);
     if(autoTitles)importStage('Preparing the timeline…');
     $('exportFeedback').hidden=true;faceControls.reset();clearCover();
     if(linked())await linked().flush();
@@ -352,9 +354,12 @@ async function installSource(info,name,file=null,autoTitles=true){
     if(autoTitles){$('titleNote').textContent='Preparing title suggestions in the background…';void backgroundTitles(titleGeneration,$('postText').value);}
 
 }
+function takePublic(id){
+  const value=$(id).checked;$(id).checked=false;return value;
+}
 $('importLink').onclick=()=>act(async()=>{
   status('Importing the public video on this Mac…');
-  const info=await(await post('/import-link',{link:$('videoURL').value.trim()})).json();
+  const info=await(await post('/import-link',{link:$('videoURL').value.trim(),publicSource:takePublic('nextPublic')})).json();
   await installSource(info,info.name);status(info.name+' ready.');
 },'Downloading the linked video on this Mac…');
 for(const role of ['source','music','host']) $(role).onchange=()=>act(async()=>{
@@ -367,7 +372,7 @@ for(const role of ['source','music','host']) $(role).onchange=()=>act(async()=>{
   if(docs.length>1)throw Error('Select a single publishing document.');
   const sidecar=docs.length?{name:docs[0].name,text:await docs[0].text()}:null;
   status('Importing '+file.name+' on this Mac…');
-  const res=await request('/file?'+new URLSearchParams({role,ext:file.name.split('.').pop().toLowerCase(),...(role==='source'&&!sidecar?{name:file.name}:{})}),{method:'POST',body:file});
+  const res=await request('/file?'+new URLSearchParams({role,ext:file.name.split('.').pop().toLowerCase(),...(role==='source'?{public:takePublic('nextPublic')?'1':'0'}:{}),...(role==='source'&&!sidecar?{name:file.name}:{})}),{method:'POST',body:file});
   if(role==='source'){
     const info=await res.json();if(sidecar)info.post=sidecar;await installSource(info,file.name,file);
   }
@@ -871,11 +876,18 @@ const shorts=shortsTab({$,act,post,status,room,
       sharedFields();}
   }
 });
+const commentary=commentaryTab({$,act,post,request,saveFile,async open(file){
+  const info=await(await request('/file?role=source&ext=mp4',{method:'POST',body:file})).json();
+  await installSource(info,file.name,file,false);
+  document.querySelector('nav [data-tool="Picture"]').click();
+  status('Combined commentary opened in the editor.');
+}});
 const story=scriptTab({$,act,post,saveFile,
   async importReference(link,file){
-    if(!file)return (await post('/import-link',{link,reference:true})).json();
+    const publicSource=takePublic('referencePublic');
+    if(!file)return (await post('/import-link',{link,reference:true,publicSource})).json();
     const ext=file.name.split('.').pop().toLowerCase();
-    const response=await request('/file?role=source&reference=1&ext='+encodeURIComponent(ext),{method:'POST',body:file});
+    const response=await request('/file?role=source&reference=1&public='+(publicSource?'1':'0')+'&ext='+encodeURIComponent(ext),{method:'POST',body:file});
     return {...await response.json(),name:file.name};
   },
   async openCuts(parts,reference){
