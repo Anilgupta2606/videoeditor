@@ -4,7 +4,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import {spawn,execFileSync} from 'node:child_process';
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'studio-host-browser-'));
-const chrome=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless','--no-first-run','--remote-debugging-port=0','--user-data-dir='+tmp,'http://127.0.0.1:8937/'],{stdio:'ignore'});
+const chrome=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless','--window-size=1440,1250','--no-first-run','--remote-debugging-port=0','--user-data-dir='+tmp,'http://127.0.0.1:8937/'],{stdio:'ignore'});
 const sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
 try{
  const active=path.join(tmp,'DevToolsActivePort');for(let i=0;i<150 && !fs.existsSync(active);i++)await sleep(100);
@@ -46,6 +46,14 @@ try{
  }
  await drag('layoutText',15,30);assert.ok(Number(await value('hookY'))>.12);
  await drag('sizeTitle',15,0);assert.ok(Number(await value('hookScale'))>1);
+ // A background tab can defer play() indefinitely.
+ await evaluate("player.play=()=>new Promise(()=>{});document.querySelector('#framing').value='9:16 fill'");
+ await click('preview');await wait("!previewFeedback.hidden");await click('stopPreview');await ready();
+ assert.equal(await evaluate("previewFeedback.hidden"),true);
+ await click('preview');await ready();
+ await wait("!player.hidden && player.readyState>=2");
+ assert.deepEqual(await evaluate("[player.videoWidth,player.videoHeight,previewFeedback.hidden]"),[360,640,true]);
+ await evaluate("delete player.play;document.querySelector('#framing').value='Original'");
  await upload('host',host);await ready();
  assert.equal(await evaluate(field('monitorView')+'.textContent'),'Edited frame');
  assert.ok(await evaluate("(()=>{const c=document.createElement('canvas');c.width=160;c.height=240;const g=c.getContext('2d');g.drawImage(document.querySelector('#frame'),0,0,160,240);const p=g.getImageData(0,0,160,240).data;return p.some((v,i)=>i%4===0&&v>160&&p[i+1]<60)})()"));
@@ -69,6 +77,9 @@ try{
  await choose('Host');assert.equal(+await evaluate(fdoc+".querySelector('#x').value"),.8);
  assert.ok(await evaluate("Array.from("+fdoc+".querySelector('#selected').options,o=>o.text).includes('Finishing only')"));
  await fc('close');await wait("!document.getElementById('finishDialog').open");await ready();
+ await click('preview');await ready();
+ await wait("!player.hidden && player.readyState>=2");
+ assert.ok(await evaluate("player.duration<=6.1 && player.videoHeight<=640"));
  await click('export');await ready();assert.equal(await evaluate(field('download')+'.hidden'),false,await value('status'));
  console.log('Verified independent host, titles and CTA layers, two-way placement, preserved Finishing work and main-editor export.');ws.close();
 }finally{chrome.kill();await new Promise(ok=>chrome.once('exit',ok));fs.rmSync(tmp,{recursive:true,force:true,maxRetries:3});}

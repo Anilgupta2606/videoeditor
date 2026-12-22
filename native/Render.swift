@@ -185,7 +185,8 @@ enum Renderer {
         try FileManager.default.createDirectory(at:work,withIntermediateDirectories:true)
         defer { try? FileManager.default.removeItem(at:work) }
         var args=["-nostdin","-v","error","-ss",stamp(start),"-protocol_whitelist","file,pipe","-i",e.source]
-        if frame {args.insert(contentsOf:["-threads","2","-filter_complex_threads","2"],at:0)}
+        let proxy = e.proxy == true && !frame
+        if frame || proxy {args.insert(contentsOf:["-threads","2","-filter_complex_threads","2"],at:0)}
         var w=m.width,h=m.height, filters=["scale=\(w):\(h)","setsar=1"]
         var patch: (URL, Int, Int, Double, Double)?
         if let region=e.removal, e.removalEnabled != false {
@@ -207,7 +208,7 @@ enum Renderer {
             let (x,y,bw,bh)=try region.pixels(w,h)
             filters.append("crop=\(bw):\(bh):\(x):\(y)"); w=bw;h=bh
         }
-        let short=e.framing != "Original", target=e.resolution=="4K" ? 2160 : 1080
+        let short=e.framing != "Original", target=proxy ? 360 : (e.resolution=="4K" ? 2160 : 1080)
         if short {
             let height=target*16/9, fill=e.framing=="9:16 fill"
             filters.append("scale=\(target):\(height):force_original_aspect_ratio=\(fill ? "increase":"decrease"):force_divisible_by=2:flags=lanczos")
@@ -227,8 +228,8 @@ enum Renderer {
             filters.append(fill ? "crop=\(target):\(height)" : "pad=\(target):\(height):(ow-iw)/2:(oh-ih)/2")
             }
             w=target;h=height
-        } else if e.resolution != "Source" {
-            let scale=Double(target)/Double(min(w,h)); w=max(2,Int((Double(w)*scale/2).rounded())*2);h=max(2,Int((Double(h)*scale/2).rounded())*2)
+        } else if proxy || e.resolution != "Source" {
+            let scale=proxy ? min(1,640.0/Double(max(w,h))) : Double(target)/Double(min(w,h)); w=max(2,Int((Double(w)*scale/2).rounded())*2);h=max(2,Int((Double(h)*scale/2).rounded())*2)
             filters.append("scale=\(w):\(h):flags=lanczos")
         }
         filters.append("setsar=1")
@@ -392,14 +393,12 @@ enum Renderer {
             graph+=";[\(next):a:0]"+envelope+"[music]"
             if original && e.bedOnly != true {graph+=";[\(originalStream)][music]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.97[audio]";audio="[audio]"} else {audio="[music]"}
         } else if original && !frame {audio=originalStream}
-        if e.proxy==true && !frame {
-            graph+=";"+video+"scale=w='min(iw,640)':h='min(ih,640)':force_original_aspect_ratio=decrease:force_divisible_by=2[proxy]"
-            video="[proxy]"
-        }
         args += ["-filter_complex",graph,"-map",video]
         if let audio {args += ["-map",audio,"-c:a","aac","-b:a","192k"]} else {args += ["-an"]}
         if frame {args += ["-frames:v","1","-f","image2pipe","-vcodec","mjpeg","pipe:1"]}
-        else if let output {args += ["-t",stamp(length),"-c:v","libx264","-preset","veryfast","-crf","18","-pix_fmt","yuv420p","-movflags","+faststart","-n",output.path]}
+        else if let output {
+            if proxy {args += ["-threads","2"]}
+            args += ["-t",stamp(length),"-c:v","libx264","-preset",proxy ? "ultrafast":"veryfast","-crf",proxy ? "22":"18","-pix_fmt","yuv420p","-movflags","+faststart","-n",output.path]}
         if !frame, let progress {args.insert(contentsOf:["-progress",progress.path+".encoding"],at:0)}
         return try run("ffmpeg",args,work)
     }

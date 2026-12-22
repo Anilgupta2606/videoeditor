@@ -1042,11 +1042,18 @@ async function capture(job,from=0,limit=0,onProgress){
   pause();
   from=clamp(from,0,Math.max(0,duration()-1/job.fps));
   const fps=job.fps,total=Math.max(1,Math.ceil(Math.min(duration()-from,limit||Infinity)*fps-1e-8)),signal=deliveryAbort.signal;
+  const output=limit?document.createElement('canvas'):screen;
+  if(limit){
+    const scale=Math.min(1,640/Math.max(screen.width,screen.height));
+    output.width=Math.max(2,2*Math.round(screen.width*scale/2));
+    output.height=Math.max(2,2*Math.round(screen.height*scale/2));
+  }
   await req('/frames-start?fps='+fps+'&total='+total,'{}',signal);
   const parts=[];let bytes=0;
   for(let i=0;i<total;i++){
     signal.throwIfAborted();await exactFrame(from+i/fps);
-    const png=await new Promise((ok,no)=>screen.toBlob(b=>b?ok(b):no(Error('Frame capture failed.')),'image/png'));
+    if(limit)output.getContext('2d').drawImage(screen,0,0,output.width,output.height);
+    const png=await new Promise((ok,no)=>output.toBlob(b=>b?ok(b):no(Error('Frame capture failed.')),'image/png'));
     parts.push(png);bytes+=png.size;onProgress?.('Rendering frames',Math.min(.99,(i+1)/total));
     if(parts.length>=30||bytes>=24*1024*1024||i===total-1){
       await req('/frames-add?start='+(i+1-parts.length)+'&count='+parts.length,new Blob(parts),signal);
@@ -1242,7 +1249,7 @@ window.studioTimeline={
   async render(mainSession,from,limit,onProgress){
     if(rendering)throw Error('A finishing render is running.');pause();
     const prior=time;session=mainSession;abort=false;rendering=true;deliveryAbort=new AbortController();
-    try{return await capture({fps:+$('fps').value,normalize:$('normalize').checked},from,limit,onProgress);}
+    try{return await capture({fps:limit?Math.min(24,+$('fps').value):+$('fps').value,normalize:$('normalize').checked},from,limit,onProgress);}
     finally{await req('/frames-drop','{}').catch(()=>{});rendering=false;deliveryAbort=null;seek(prior);}
   },
   cancel(){abort=true;deliveryAbort?.abort();}

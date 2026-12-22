@@ -8,7 +8,7 @@ import {seconds} from './sequence.mjs';
 import {fontOptions,titleFace} from './title-fonts.mjs';
 import {readTitles,titleLayout} from './titles.mjs';
 import {cutRoom} from './cut-room.mjs?v=factual19';
-import {restoreEdit,brandSettings,overlaySpans,focusCorrection,titleSequence} from './edit-session.mjs?v=mobile17';
+import {restoreEdit,brandSettings,overlaySpans,focusCorrection,titleSequence} from './edit-session.mjs?v=preview22';
 const $=id=>document.getElementById(id);
 let macFonts=[],brandLogo=null,logoFile=null,logoImage=null;
 for(const role of ['hook','banner'])fontOptions($(role+'Font'),[],true);
@@ -537,6 +537,20 @@ $('export').onclick=()=>act(async()=>{
   catch(e){exportStage(operation.signal.aborted?'Export stopped':'Export failed · '+e.message);$('exportBar').hidden=true;throw e;}
 });
 async function renderEdit(name,edit,autoplay=true,playWhenReady=autoplay){
+  if(name!=='preview')return renderMedia(name,edit,autoplay,playWhenReady);
+  const bar=$('previewProgress'),label=$('previewStage'),started=performance.now();
+  function progress(stage,fraction){
+    if(Number.isFinite(fraction))bar.value=fraction;else bar.removeAttribute('value');
+    label.textContent=stage+(Number.isFinite(fraction)?' · '+Math.floor(fraction*100)+'%':'');
+  }
+  progress(edit.fullTimeline?'Preparing finishing timeline':'Preparing preview');
+  $('previewFeedback').hidden=false;
+  const tick=setInterval(()=>{$('previewElapsed').textContent=Math.floor((performance.now()-started)/1000)+'s';},1000);
+  try{return await renderMedia(name,edit,autoplay,playWhenReady,progress);}
+  finally{clearInterval(tick);$('previewElapsed').textContent='';$('previewFeedback').hidden=true;}
+}
+$('stopPreview').onclick=()=>$('cancel').click();
+async function renderMedia(name,edit,autoplay,playWhenReady,progress){
   layout.close();resetComparison();mode='';anchor=null;
   edit={...edit,...(edit.original?{}:room.renderFields()),proxy:name==='preview' && autoplay && !edit.original};
   const markdown=edit.postText;
@@ -546,14 +560,20 @@ async function renderEdit(name,edit,autoplay=true,playWhenReady=autoplay){
   let blob=name==='preview'&&!shared?previewCache.get(cacheKey):null;
   let captionNote='';
   if(shared){
-    await syncTimeline();status('Rendering the shared timeline…');
-    blob=await shared.render(session,name==='preview'?Math.max(0,edit.position-edit.trimIn):0,name==='preview'?6:0,name==='export'?exportStage:undefined);
+    await syncTimeline();$('previewFeedback').hidden=name!=='preview';status('Rendering the shared timeline…');
+    blob=await shared.render(session,name==='preview'?Math.max(0,edit.position-edit.trimIn):0,name==='preview'?6:0,name==='export'?exportStage:progress);
     if(name==='export')await post('/adopt-finish-export',edit);
   }
   if(!blob){status('Rendering on your Mac…');await post('/'+name,edit);
 
   for(;;){
-    await new Promise(r=>setTimeout(r,750));const job=await(await request('/status')).json();
+    await new Promise(r=>setTimeout(r,750));const job=await(await request('/status',{signal:AbortSignal.any([operation.signal,AbortSignal.timeout(15000)])})).json();
+    if(job.state==='idle')throw Error('The render stopped. Please retry.');
+    if(progress){
+      const end=edit.trimOut||duration,start=Math.max(edit.trimIn||0,Math.min(edit.position||0,end-.1));
+      const fraction=Number.isFinite(job.fraction)&&!edit.fullTimeline?Math.min(.99,job.fraction*(end-(edit.trimIn||0))/Math.min(6,end-start)):job.fraction;
+      progress(edit.fullTimeline?'Preparing finishing timeline':job.message,fraction);
+    }
     if(job.state==='cancelled')throw Error('Render cancelled.');
     if(job.state==='error')throw Error(job.message);
     if(job.state==='done'){if(name==='mix-check')return job.meter;captionNote=job.captionSource?' '+job.captionSource+'.':'';break;}status(job.message);if(name==='export')exportStage(job.message,job.fraction);
@@ -566,7 +586,13 @@ async function renderEdit(name,edit,autoplay=true,playWhenReady=autoplay){
   if(resultURL && resultURL!==exportURL)URL.revokeObjectURL(resultURL);resultURL=URL.createObjectURL(blob);
   $('surface').hidden=true;$('player').dataset.original=String(edit.original===true);$('player').src=resultURL;$('player').hidden=false;
   $('player').dataset.start=name==='preview'?Math.max(edit.trimIn||0,Math.min(edit.position||0,(edit.trimOut||duration)-.1)):(edit.trimIn||0);
-  if(name==='preview'){if(playWhenReady)await $('player').play().catch(()=>{});status((edit.original?'Original preview ready.':shared?'Edited shared timeline preview ready.':'Edited playback ready · proxy up to 640 px. Export uses your selected resolution.')+captionNote);}
+  if(name==='preview'){if(playWhenReady){
+    const player=$('player'),url=resultURL;
+    // Browser playback can stay pending while the tab is hidden. Release the edit lock immediately.
+    player.play().catch(e=>{
+      if(player.src===url&&!player.hidden&&!busy&&e.name!=='AbortError')status(player.error?'Preview could not play. Try rendering again.':'Preview ready. Press Play in the monitor.');
+    });
+  }status((edit.original?'Original preview ready.':shared?'Edited shared timeline preview ready.':'Edited playback ready · proxy up to 640 px. Export uses your selected resolution.')+captionNote);}
   else{$('findings').replaceChildren();$('analysisInfo').textContent='';if(exportURL)URL.revokeObjectURL(exportURL);exportURL=resultURL;exportEdit=structuredClone(edit);const a=$('download');a.href=resultURL;a.download=sourceName.replace(/\.[^.]+$/,'')+(room.project().shortName?'.'+room.project().shortName:'.edited')+'.mp4';a.hidden=false;
     const bundle=$('downloadBundle');bundle.hidden=true;
     if(bundleURL){URL.revokeObjectURL(bundleURL);bundleURL='';}
@@ -746,7 +772,7 @@ $('openPortable').onchange=()=>act(async()=>{
 });
 async function ensureFinishing(){
   await syncTimeline();if(linked())return;
-  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=mobile17';
+  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=preview22';
   const limit=Date.now()+120000;
   while(!linked()){
     operation?.signal.throwIfAborted();
@@ -949,7 +975,7 @@ $('finishDialog').addEventListener('cancel',e=>{e.preventDefault();$('finishFram
 $('phoneReview').onclick=()=>act(async()=>{await ensureFinishing();$('finishDialog').showModal();linked().showPhone();});
 $('finish').onclick=()=>act(async()=>{
   await syncTimeline();$('finishDialog').showModal();
-  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=mobile17';
+  if(!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=preview22';
 });
 async function syncTimeline(){
   const snapshot=settings();delete snapshot.position;
@@ -1240,7 +1266,7 @@ $('logoRemove').onclick=()=>act(async()=>{
 $('sharedSelect').onchange=sharedFields;
 $('loadShared').onclick=()=>act(async()=>{
   await syncTimeline();
-  if(!linked()&&!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=mobile17';
+  if(!linked()&&!$('finishFrame').getAttribute('src'))$('finishFrame').src='./finishing.html?v=preview22';
   if(linked())sharedFields();
 });
 $('applyShared').onclick=()=>act(async()=>{
