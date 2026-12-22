@@ -33,6 +33,7 @@ try{
  const documentPath=path.join(tmp,'post.md'),markdown='# Exact title\n\nDescription\n\n## Tags\neel, ocean\n\n**Suggested opening hook**\n```\nTwo eel jaws?\n```\n**Suggested on-screen banner**\n```\nWATCH THE JAW\n```\n';
  fs.writeFileSync(documentPath,markdown);
  await upload('source',[source,documentPath]);await ready();assert.equal(await value('postText'),markdown);
+ await wait("document.getElementById('hook').value && document.getElementById('banner').value");
  assert.equal(await value('hook'),'Two eel jaws?');assert.equal(await value('banner'),'WATCH THE JAW');
  await click('hookEnabled');assert.equal(await value('hook'),'Two eel jaws?');await click('hookEnabled');
  await evaluate("document.querySelector('nav [data-tool=Titles]').click()");
